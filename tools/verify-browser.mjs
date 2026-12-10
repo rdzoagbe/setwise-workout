@@ -1569,6 +1569,26 @@ const contrastFailures = (page) => page.evaluate(() => {
   await ctx.close();
 }
 
+// ---------- 29. Reorder/superset target the card clicked when an exercise repeats ----------
+{
+  const ex = (id, w) => ({ exerciseId: id, targetSets: 1, targetReps: 10, rest: 60, sets: [{ weight: w, reps: 10, seconds: 0, rpe: '', done: false, type: 'working' }] });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  await page.goto(BASE + '/app.html');
+  await page.evaluate((a) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [],
+    preferences: { unit: 'kg', onboardedAt: 'x' }, activeWorkout: { id: 'a', name: 'Dup', date: '2026-12-10', startedAt: '2026-12-10T09:30:00Z', notes: '', exercises: a } })),
+    [ex('barbell-bench-press', 60), ex('dumbbell-biceps-curl', 12), ex('barbell-bench-press', 80)]);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.evaluate(() => document.querySelector('[data-view="train"]').click());
+  await page.waitForTimeout(200);
+  const order = () => page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')).activeWorkout.exercises.map((e) => e.exerciseId.split('-')[1] + e.sets[0].weight + (e.superset ? '*' : '')));
+  await page.click('[data-action="move-ex"][data-dir="up"][data-idx="2"]');
+  ok('with the same exercise twice, Move up moves the card that was clicked', JSON.stringify(await order()) === '["bench60","bench80","biceps12"]', JSON.stringify(await order()));
+  await page.click('[data-action="superset-next"][data-idx="1"]');
+  ok('with the same exercise twice, Superset with next links the card that was clicked', JSON.stringify(await order()) === '["bench60","bench80*","biceps12*"]', JSON.stringify(await order()));
+  await ctx.close();
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);
