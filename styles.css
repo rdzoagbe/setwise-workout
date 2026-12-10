@@ -171,3 +171,18 @@
 .setup-card-actions .button{white-space:nowrap}
 @media(max-width:680px){.setup-card{flex-direction:column;align-items:stretch}}
 .settings-row .button{white-space:nowrap;text-decoration:none;flex:none}
+
+/* Stage H: "About you" setup step and the Settings profile. */
+.ob-why{display:block;margin-top:6px;color:var(--muted);font-size:12px;line-height:1.4}
+.ob-error{margin:0 0 14px;padding:10px 12px;border:1px solid var(--danger);border-radius:10px;color:var(--ink);font-size:13px;line-height:1.4}
+.ob-grid{display:grid;grid-template-columns:1fr;gap:4px}
+.ob-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ob-input-unit{display:flex;align-items:center;gap:8px}
+.ob-input-unit input{flex:1;min-width:0}
+.ob-input-unit span{flex:none;min-width:30px;color:var(--muted);font-size:13px}
+.ob-sex{flex-wrap:wrap}
+.ob-sex button{white-space:nowrap}
+.profile-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0 4px}
+.profile-form .field{margin:0}
+.profile-actions{display:flex;justify-content:flex-end;margin-top:10px}
+@media(max-width:560px){.profile-form{grid-template-columns:1fr}}
