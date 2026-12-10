@@ -1313,8 +1313,66 @@ const contrastFailures = (page) => page.evaluate(() => {
     };
     const yes = await finish(true), no = await finish(false);
     ok('the summary shows the record as × body weight when a weigh-in exists', /88 kg.*1\.1× body weight/.test(yes.pr), yes.pr);
-    ok('Personal records show × body weight too', /× body weight/.test(yes.rec), yes.rec);
+    ok('Personal records show × body weight, labelled as e1RM', /e1RM [\d.]+× body weight/.test(yes.rec), yes.rec);
     ok('without a weigh-in, no × body weight is shown', !/body weight/.test(no.pr) && !/body weight/.test(no.rec), no.pr + ' / ' + no.rec);
+  }
+}
+
+// ---------- 25. Review fixes for About you / Your profile ----------
+{
+  const open = async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await ctx.newPage();
+    await page.goto(BASE + '/app.html');
+    await page.evaluate(() => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], workouts: [], customExercises: [],
+      preferences: { unit: 'kg', onboardedAt: 'x', sex: 'male', demoModel: 'male', age: 30, heightCm: 168 }, measurements: [] })));
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
+    await page.waitForTimeout(200);
+    return { ctx, page };
+  };
+  const prefs = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')).preferences);
+  {
+    // An entry the number field cannot read must not erase the saved height.
+    const { ctx, page } = await open();
+    await page.focus('#pf-cm'); await page.keyboard.press('Control+A'); await page.keyboard.type('16e');
+    const bad = await page.evaluate(() => document.querySelector('#pf-cm').validity.badInput);
+    await page.click('[data-action="save-profile"]');
+    const p = await prefs(page);
+    const toast = await page.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join('|'));
+    ok('an unreadable number in Your profile is refused and the saved height is kept',
+       bad && p.heightCm === 168 && /could not be read/.test(toast), JSON.stringify({ bad, h: p.heightCm, toast }));
+    await ctx.close();
+  }
+  {
+    // Sex in Settings drives the demo character, as in setup; unsaved edits survive a re-render.
+    const { ctx, page } = await open();
+    await page.selectOption('#pf-sex', 'female');
+    await page.fill('#pf-age', '41');
+    await page.click('[data-theme-pref="light"]');          // any other setting re-renders the page
+    await page.waitForTimeout(200);
+    const kept = await page.evaluate(() => ({ age: document.querySelector('#pf-age').value, sex: document.querySelector('#pf-sex').value }));
+    ok('unsaved profile edits survive another setting being changed', kept.age === '41' && kept.sex === 'female', JSON.stringify(kept));
+    await page.click('[data-action="save-profile"]');
+    const p = await prefs(page);
+    ok('choosing a sex in Settings updates the demo character like setup does', p.sex === 'female' && p.demoModel === 'female' && p.age === 41,
+       JSON.stringify({ sex: p.sex, demo: p.demoModel, age: p.age }));
+    await ctx.close();
+  }
+  {
+    // Unit switching in setup: no drift on a round trip, and an invalid value is not silently dropped.
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    await page.goto(BASE + '/app.html', { waitUntil: 'networkidle' });
+    await page.click('.ob-foot .button-primary');
+    await page.fill('#ob-cm', '175'); await page.fill('#ob-weight', '900');
+    for (const u of ['lb', 'kg']) { await page.click('[data-ob="back"]'); await page.click(`[data-ob-set="unit"][data-value="${u}"]`); await page.click('.ob-foot .button-primary'); }
+    const st = await page.evaluate(() => ({ cm: document.querySelector('#ob-cm').value, w: document.querySelector('#ob-weight').value }));
+    ok('kg -> lb -> kg keeps 175 cm exactly (no rounding drift)', st.cm === '175', JSON.stringify(st));
+    await page.click('.ob-foot .button-primary');
+    const err = await page.evaluate(() => ({ title: document.querySelector('#ob-title').textContent, err: document.querySelector('.ob-error')?.textContent || '' }));
+    ok('an invalid weight survives a unit switch and is still reported', err.title === 'About you' && /Body weight must be/.test(err.err), JSON.stringify(err));
+    await ctx.close();
   }
 }
 
