@@ -186,3 +186,25 @@
 .profile-form .field{margin:0}
 .profile-actions{display:flex;justify-content:flex-end;margin-top:10px}
 @media(max-width:560px){.profile-form{grid-template-columns:1fr}}
+
+/* Exercise history (in the exercise detail sheet). */
+.ex-history{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.ex-history-title{margin:0 0 4px;color:var(--ink);font:700 15px Manrope,sans-serif}
+h4.ex-history-title{margin:16px 0 8px;font-size:13px}
+.ex-history-sub,.ex-history-note{margin:0 0 10px;color:var(--muted);font-size:12px}
+/* Scale the chart evenly (not stretched), with labels large enough to read once scaled down. */
+.ex-history-chart .chart-svg{width:100%;height:auto;aspect-ratio:660/190}
+.ex-history-chart .chart-svg text{font-size:17px}
+.ex-records{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}
+.ex-record{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;background:var(--paper)}
+.ex-record small{color:var(--muted);font-size:11px}
+.ex-record strong{color:var(--ink);font-size:14px}
+.ex-record span{color:var(--muted);font-size:11px}
+.ex-history-list{display:grid;gap:8px;margin:0;padding:0;list-style:none;max-height:280px;overflow:auto}
+.ex-history-list li{padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.ex-history-date{margin-bottom:6px;color:var(--ink);font-size:12px;font-weight:600}
+.ex-history-sets{display:flex;flex-wrap:wrap;gap:6px}
+.ex-history-sets span{padding:3px 8px;border-radius:6px;background:var(--paper);color:var(--ink);font:500 12px 'DM Mono',monospace}
+.ex-history-sets span.warmup{color:var(--muted)}
+.pr-item[role="button"]{cursor:pointer;border-radius:10px}
+.pr-item[role="button"]:hover,.pr-item[role="button"]:focus-visible{background:var(--paper);outline:none}
