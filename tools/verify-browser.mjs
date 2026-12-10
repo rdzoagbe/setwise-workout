@@ -1376,6 +1376,135 @@ const contrastFailures = (page) => page.evaluate(() => {
   }
 }
 
+// ---------- 26. Exercise history ----------
+{
+  const S = (w, r, t = 'working', sec = 0) => ({ weight: w, reps: r, seconds: sec, rpe: null, type: t });
+  const W = (i, d, exId, sets) => ({ id: 'w' + i, name: 'S' + i, date: d, startedAt: d + 'T10:00:00Z', duration: 40, exercises: [{ exerciseId: exId, targetSets: 3, targetReps: 6, sets }] });
+  const workouts = [
+    W(1, '2026-10-01', 'barbell-bench-press', [S(40, 8, 'warmup'), S(70, 6), S(70, 6)]),
+    W(2, '2026-10-08', 'barbell-bench-press', [S(75, 6), S(75, 5)]),
+    W(3, '2026-10-15', 'barbell-bench-press', [S(82.5, 5), S(80, 8)]),
+    W(4, '2026-10-02', 'plank', [S(0, 0, 'working', 45), S(0, 0, 'working', 60)]),
+    W(5, '2026-10-03', 'assisted-pull-up', [S(40, 8), S(35, 6)]),
+    W(6, '2026-10-04', 'push-up', [S(0, 15), S(0, 22)]),
+  ];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  await page.goto(BASE + '/app.html');
+  await page.evaluate((w) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], preferences: { unit: 'kg', onboardedAt: 'x' }, workouts: w })), workouts);
+  await page.reload({ waitUntil: 'networkidle' });
+  const openEx = async (id) => {
+    await page.evaluate(() => { const c = document.querySelector('[data-action="close-modal"]'); if (c) c.click(); });
+    await page.evaluate(() => document.querySelector('[data-view="exercises"]').click());
+    await page.waitForTimeout(150);
+    await page.evaluate((i) => document.querySelector(`[data-action="exercise-info"][data-id="${i}"]`).click(), id);
+    await page.waitForTimeout(300);
+    return page.evaluate(() => {
+      const h = document.querySelector('.ex-history');
+      return { sub: h.querySelector('.ex-history-sub')?.textContent || '', points: h.querySelectorAll('.chart-point').length,
+               records: Object.fromEntries([...h.querySelectorAll('.ex-record')].map((r) => [r.querySelector('small').textContent, r.querySelector('strong').textContent])),
+               dates: [...h.querySelectorAll('.ex-history-date')].map((d) => d.textContent),
+               firstSets: [...(h.querySelector('.ex-history-sets')?.children || [])].map((x) => x.textContent),
+               lastSets: [...([...h.querySelectorAll('.ex-history-sets')].at(-1)?.children || [])].map((x) => x.textContent),
+               empty: h.querySelector('.data-empty')?.textContent || '' };
+    });
+  };
+  const bench = await openEx('barbell-bench-press');
+  ok('history charts best estimated 1RM per session (one point per session)', /Best estimated 1RM per session · 3 sessions/.test(bench.sub) && bench.points === 3, `${bench.sub} / ${bench.points} points`);
+  ok('records: heaviest 82.5 × 5, best e1RM 101.3, best set volume 640 (80 × 8), most reps 8 × 80',
+     bench.records['Heaviest weight'] === '82.5 kg × 5' && bench.records['Best estimated 1RM'] === '101.3 kg'
+       && bench.records['Best set volume'] === '640 kg (80 × 8)' && bench.records['Most reps in a set'] === '8 × 80 kg', JSON.stringify(bench.records));
+  ok('sessions list newest first, with every set and warm-ups marked W', /October 15/.test(bench.dates[0]) && /October 1$/.test(bench.dates.at(-1))
+       && JSON.stringify(bench.firstSets) === '["82.5 × 5","80 × 8"]' && bench.lastSets[0] === 'W 40 × 8', JSON.stringify({ d: bench.dates, f: bench.firstSets, l: bench.lastSets }));
+  ok('warm-ups do not count towards records', !Object.values(bench.records).some((v) => /\b40 kg/.test(v)), JSON.stringify(bench.records));
+  const plank = await openEx('plank');
+  ok('holds track seconds (longest hold 60 s)', /Longest hold per session/.test(plank.sub) && plank.records['Longest hold'] === '60 s' && plank.firstSets.join() === '45 s,60 s', JSON.stringify(plank));
+  const assisted = await openEx('assisted-pull-up');
+  ok('assisted movements track the least assistance, with no 1RM', /Least assistance \(lower is better\) per session/.test(assisted.sub) && assisted.records['Least assistance'] === '35 kg × 6' && !assisted.records['Best estimated 1RM'], JSON.stringify(assisted.records));
+  const push = await openEx('push-up');
+  ok('bodyweight movements track reps (most reps 22)', /Most reps in a set per session/.test(push.sub) && push.records['Most reps in a set'] === '22', JSON.stringify(push));
+  const none = await openEx('barbell-row');
+  ok('a movement never logged says so instead of an empty chart', /will appear here once you log one/.test(none.empty), none.empty);
+  // Personal records on Progress open the history; keyboard works too.
+  await page.evaluate(() => { const c = document.querySelector('[data-action="close-modal"]'); if (c) c.click(); });
+  await page.evaluate(() => document.querySelector('[data-view="progress"]').click());
+  await page.waitForTimeout(200);
+  await page.focus('.pr-item[data-action="exercise-info"]');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  ok('a personal record on Progress opens that movement\'s history (keyboard too)', await page.locator('#modal-root .ex-history').count() === 1);
+  ok('the history fits a 390px phone (no sideways scroll)', !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+    await page.waitForTimeout(350);
+    const f = (await contrastFailures(page)).filter((x) => /History|Sessions|session|Heaviest|estimated|volume|Most reps|× |kg|October/.test(x));
+    ok(`exercise history passes WCAG AA in the ${theme} theme`, f.length === 0, f.slice(0, 3).join(' | ') || 'all text passes');
+  }
+  await ctx.close();
+}
+
+// ---------- 27. Exercise history: review fixes ----------
+{
+  const S = (w, r, t = 'working', sec = 0) => ({ weight: w, reps: r, seconds: sec, rpe: null, type: t });
+  const W = (i, d, exId, sets) => ({ id: 'x' + i, name: 'S' + i, date: d, startedAt: d + 'T10:00:00Z', duration: 40, exercises: [{ exerciseId: exId, targetSets: 3, targetReps: 6, sets }] });
+  const workouts = [
+    // Bench: one warm-up-only day (must not count or plot as 0); weights stored as strings (old import).
+    W(1, '2026-09-01', 'barbell-bench-press', [S('9', '5'), S('10', '5')]),
+    W(2, '2026-09-08', 'barbell-bench-press', [S(40, 8, 'warmup')]),
+    W(3, '2026-09-15', 'barbell-bench-press', [S(12, 5)]),
+    // Pull-up: weighted, then bodyweight, then weighted. The bodyweight day must not plot as 0 kg.
+    W(4, '2026-09-02', 'pull-up', [S(10, 5)]), W(5, '2026-09-09', 'pull-up', [S(0, 12)]), W(6, '2026-09-16', 'pull-up', [S(10, 6)]),
+    // Assisted: 40, 35, then unassisted (0) -> best is "None".
+    W(7, '2026-09-03', 'assisted-pull-up', [S(40, 8)]), W(8, '2026-09-10', 'assisted-pull-up', [S(35, 6)]), W(9, '2026-09-17', 'assisted-pull-up', [S(0, 3)]),
+    W(10, '2026-09-04', 'plank', [S(0, 0, 'working', 60)]),
+  ];
+  // 8 bench sessions for the label-spacing check use another movement.
+  for (let i = 0; i < 8; i++) workouts.push(W(20 + i, `2026-10-${String(1 + i * 3).padStart(2, '0')}`, 'barbell-row', [S(60 + i, 6)]));
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  await page.goto(BASE + '/app.html');
+  await page.evaluate((w) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], preferences: { unit: 'kg', onboardedAt: 'x' }, workouts: w })), workouts);
+  await page.reload({ waitUntil: 'networkidle' });
+  const openEx = async (id) => {
+    await page.evaluate(() => { const c = document.querySelector('#modal-root [data-action="close-modal"]'); if (c) c.click(); });
+    await page.evaluate(() => document.querySelector('[data-view="exercises"]').click());
+    await page.waitForTimeout(150);
+    await page.evaluate((i) => document.querySelector(`[data-action="exercise-info"][data-id="${i}"]`).click(), id);
+    await page.waitForTimeout(300);
+    return page.evaluate(() => {
+      const h = document.querySelector('.ex-history');
+      return { sub: h.querySelector('.ex-history-sub')?.textContent || '',
+               vals: [...h.querySelectorAll('.chart-point title')].map((t) => t.textContent),
+               labels: [...h.querySelectorAll('.chart-svg > text')].map((t) => t.textContent).filter((t) => t && !/kg|s$|reps/.test(t)),
+               records: Object.fromEntries([...h.querySelectorAll('.ex-record')].map((r) => [r.querySelector('small').textContent, r.querySelector('strong').textContent])),
+               last: document.querySelector('#modal-root .tool-result strong')?.textContent || '' };
+    });
+  };
+  const bench = await openEx('barbell-bench-press');
+  ok('a warm-up-only day is not counted as a session or plotted', /· 2 sessions/.test(bench.sub) && bench.vals.length === 2 && !bench.vals.some((v) => /^0/.test(v)), JSON.stringify({ sub: bench.sub, vals: bench.vals }));
+  ok('weights stored as text (old backups) are ranked as numbers', bench.records['Heaviest weight'] === '12 kg × 5', JSON.stringify(bench.records));
+  const pull = await openEx('pull-up');
+  ok('a bodyweight day does not plot as 0 kg on a weighted trend', bench && pull.vals.length === 2 && !pull.vals.some((v) => /^0/.test(v)), JSON.stringify(pull.vals));
+  const asst = await openEx('assisted-pull-up');
+  ok('an unassisted set is the best "Least assistance", and the chart says lower is better',
+     asst.records['Least assistance'] === 'None × 3' && /lower is better/.test(asst.sub), JSON.stringify({ r: asst.records, sub: asst.sub }));
+  ok('assisted "Most reps" says the weight is assistance', /8 reps \(40 kg assist\)/.test(asst.records['Most reps in a set'] || ''), asst.records['Most reps in a set']);
+  const plank = await openEx('plank');
+  ok('last logged performance for a hold shows seconds, not "0 kg × 0"', /60 s hold/.test(plank.last) && !/0 kg/.test(plank.last), plank.last);
+  const row = await openEx('barbell-row');
+  ok('with 8 sessions, date labels alternate and always include the last (no adjacent pair)',
+     row.labels.filter(Boolean).length === 4 && row.labels.at(-1) !== '', JSON.stringify(row.labels));
+  // Keyboard: opening from a record moves focus into the dialog.
+  await page.evaluate(() => { const c = document.querySelector('#modal-root [data-action="close-modal"]'); if (c) c.click(); });
+  await page.evaluate(() => document.querySelector('[data-view="progress"]').click());
+  await page.waitForTimeout(200);
+  await page.focus('.pr-item[data-action="exercise-info"]');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  ok('opening a record from the keyboard moves focus into the dialog', await page.evaluate(() => !!document.activeElement.closest('#modal-root')));
+  await ctx.close();
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);

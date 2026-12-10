@@ -58,6 +58,7 @@ Anyone can see the source code in a public repository. Your personal training da
 - A workout summary when you finish, with duration, working sets, volume and any new personal records, and a "next: try …" suggestion when you hit every target last time
 - Persistent workout logging with warm-up and working sets, reps or hold time, load, RPE, notes, previous-session reference, and rest timer
 - Session history, weekly volume, estimated one-rep max trends, and personal records
+- Exercise history: open any movement (or tap a personal record) to see a per-session trend chart, its records (heaviest weight, best estimated 1RM, best set volume, most reps; longest hold for holds; least assistance for assisted movements) and every past session's sets
 - Body weight and measurement tracking
 - One-rep-max and plate-loading calculators
 - Metric/imperial display preference
