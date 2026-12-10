@@ -753,7 +753,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   await page.click('.lp-hero [data-start-now]');
   await page.waitForLoadState('networkidle');
   ok('a returning visitor pressing Start now also gets the setup', await page.locator('.onboarding').count() > 0);
-  for (let i = 0; i < 5; i++) await page.click('.ob-foot .button-primary');
+  for (let i = 0; i < 6; i++) await page.click('.ob-foot .button-primary');
   await page.waitForTimeout(300);
   const names = await page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')).routines.map((r) => r.name));
   ok('their existing routines are kept when the plan is created', names[0] === 'Mine' && names.length > 1, names.join(' | '));
@@ -776,18 +776,22 @@ const contrastFailures = (page) => page.evaluate(() => {
 
   // Every step must be readable in both themes.
   const stepFails = [];
-  for (let step = 0; step < 5; step++) {
+  for (let step = 0; step < 6; step++) {
     for (const theme of ['dark', 'light']) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
       await page.waitForTimeout(350);   // let the .18s colour transitions finish
       (await contrastFailures(page)).forEach((f) => stepFails.push(`step ${step + 1} ${theme}: ${f}`));
     }
     if (step === 0) { await page.fill('#ob-name', 'Alex'); await page.click('[data-ob-set="unit"][data-value="lb"]'); }
-    if (step === 1) await page.click('[data-ob-set="experience"][data-value="advanced"]');
-    if (step === 2) await page.click('[data-ob-set="goal"][data-value="strength"]');
-    if (step === 3) await page.click('[data-ob-set="equipment"][data-value="gym"]');
-    if (step === 4) await page.click('[data-ob-set="days"][data-value="4"]');
-    await page.click(step < 4 ? '[data-ob="next"]' : '[data-ob="finish"]');
+    if (step === 1) {   // About you, in imperial (lb chosen on step 1)
+      await page.click('[data-ob-set="sex"][data-value="male"]');
+      await page.fill('#ob-age', '34'); await page.fill('#ob-ft', '5'); await page.fill('#ob-in', '11'); await page.fill('#ob-weight', '180');
+    }
+    if (step === 2) await page.click('[data-ob-set="experience"][data-value="advanced"]');
+    if (step === 3) await page.click('[data-ob-set="goal"][data-value="strength"]');
+    if (step === 4) await page.click('[data-ob-set="equipment"][data-value="gym"]');
+    if (step === 5) await page.click('[data-ob-set="days"][data-value="4"]');
+    await page.click(step < 5 ? '[data-ob="next"]' : '[data-ob="finish"]');
     await page.waitForTimeout(120);
   }
   ok('every onboarding step passes WCAG AA in both themes', stepFails.length === 0, stepFails.slice(0, 3).join(' | ') || 'all text passes');
@@ -800,6 +804,7 @@ const contrastFailures = (page) => page.evaluate(() => {
       inert: document.querySelector('.app-shell').inert,
       routines: d.routines.map((r) => ({ name: r.name, sets: r.exercises.map((x) => x.sets) })),
       sidebar: document.querySelector('#profile-name').textContent,
+      measurements: d.measurements,
     };
   });
   const p = done.prefs;
@@ -814,6 +819,12 @@ const contrastFailures = (page) => page.evaluate(() => {
   const setCounts = [...new Set(done.routines.flatMap((r) => r.sets))].sort();
   ok('Advanced strength plans use 5 sets on main lifts and 3 on accessories', JSON.stringify(setCounts) === '[3,5]', JSON.stringify(setCounts));
   ok('the overlay closes and the app becomes usable again', !done.overlay && done.inert === false);
+  // 5 ft 11 in = 71 in = 180.3 cm; 180 lb = 81.65 kg.
+  ok('About you is stored in metric: sex, age, height (cm)', p.sex === 'male' && p.age === 34 && p.heightCm === 180.3,
+     JSON.stringify({ sex: p.sex, age: p.age, heightCm: p.heightCm }));
+  ok('body weight becomes one Body metrics entry, in kg, dated today',
+     done.measurements.length === 1 && Math.abs(done.measurements[0].weight - 81.65) < 0.01 && /^\d{4}-\d{2}-\d{2}$/.test(done.measurements[0].date),
+     JSON.stringify(done.measurements));
   ok('the profile name appears in the app', done.sidebar === 'Alex', done.sidebar);
   await page.reload({ waitUntil: 'networkidle' });
   ok('onboarding does not come back after a reload', !(await page.$('.onboarding')));
@@ -1148,6 +1159,7 @@ const contrastFailures = (page) => page.evaluate(() => {
     await page.click('.setup-card [data-action="setup-plan"]');
     ok('"Build my plan" opens setup', await page.locator('.onboarding').count() > 0);
     await page.click('.ob-foot .button-primary');                       // profile
+    await page.click('.ob-foot .button-primary');                       // about you (blank)
     await page.click('[data-ob-set="experience"][data-value="advanced"]');
     await page.click('.ob-foot .button-primary');
     await page.click('.ob-foot .button-primary');                       // goal (default)
@@ -1177,18 +1189,132 @@ const contrastFailures = (page) => page.evaluate(() => {
     await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
     await page.click('[data-action="setup-plan"]');
     const pre = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       pre.push(await page.evaluate(() => document.querySelector('.ob-choice[aria-checked="true"]')?.dataset.value || ''));
-      if (i < 4) await page.click('.ob-foot .button-primary');
+      if (i < 5) await page.click('.ob-foot .button-primary');
     }
     ok('Settings → Redo setup opens setup with the saved answers selected',
-       JSON.stringify(pre) === JSON.stringify(['', 'advanced', 'strength', 'home', '4']), JSON.stringify(pre));
+       JSON.stringify(pre) === JSON.stringify(['', '', 'advanced', 'strength', 'home', '4']), JSON.stringify(pre));
     await page.click('.ob-skip');
     const d = await stored(page);
     ok('skipping a redo changes nothing', d.routines.length === 1 && d.preferences.goal === 'strength', `${d.routines.length} routines`);
     const home = await page.evaluate(() => document.querySelector('a[href="./?landing=1"]')?.textContent.trim());
     ok('Settings links to the Setwise home page', home === 'Open home page', home);
     await ctx.close();
+  }
+}
+
+// ---------- 24. About you: optional body details, validation, profile, × body weight ----------
+{
+  const fresh = async (w = 390) => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: 844 } });
+    const page = await ctx.newPage();
+    await page.goto(BASE + '/app.html', { waitUntil: 'networkidle' });
+    return { ctx, page };
+  };
+  const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')));
+  {
+    // Everything blank: nothing about the body is saved.
+    const { ctx, page } = await fresh();
+    for (let i = 0; i < 6; i++) await page.click('.ob-foot .button-primary');
+    await page.waitForTimeout(300);
+    const d = await stored(page);
+    ok('leaving About you blank saves no body details',
+       d.preferences.sex === undefined && d.preferences.age === undefined && d.preferences.heightCm === undefined && d.measurements.length === 0,
+       JSON.stringify({ sex: d.preferences.sex, age: d.preferences.age, h: d.preferences.heightCm, m: d.measurements.length }));
+    await ctx.close();
+  }
+  {
+    // Out-of-range values are refused with a message, and the step does not advance.
+    const { ctx, page } = await fresh();
+    await page.click('.ob-foot .button-primary');
+    const over = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+    ok('the About you step fits a 390px phone (no sideways scroll)', !over);
+    await page.fill('#ob-age', '7'); await page.fill('#ob-cm', '30'); await page.fill('#ob-weight', '900');
+    await page.click('.ob-foot .button-primary');
+    const st = await page.evaluate(() => ({ title: document.querySelector('#ob-title').textContent, err: document.querySelector('.ob-error')?.textContent || '' }));
+    ok('impossible age, height and weight are refused with a clear message',
+       st.title === 'About you' && /Age must be/.test(st.err) && /Height must be between 100 and 250 cm/.test(st.err) && /Body weight must be between 25 and 300 kg/.test(st.err), st.err);
+    // Metric entry, then switching to lb converts what was typed.
+    await page.fill('#ob-age', '41'); await page.fill('#ob-cm', '175'); await page.fill('#ob-weight', '80');
+    await page.click('[data-ob="back"]');
+    await page.click('[data-ob-set="unit"][data-value="lb"]');
+    await page.click('.ob-foot .button-primary');
+    const conv = await page.evaluate(() => ({ ft: document.querySelector('#ob-ft').value, inch: document.querySelector('#ob-in').value, w: document.querySelector('#ob-weight').value, age: document.querySelector('#ob-age').value }));
+    ok('switching units converts what was already typed (175 cm, 80 kg -> 5 ft 9 in, 176.4 lb)',
+       conv.ft === '5' && conv.inch === '9' && conv.w === '176.4' && conv.age === '41', JSON.stringify(conv));
+    await ctx.close();
+  }
+  {
+    // Settings -> Your profile: edit, validate, persist; Body metrics shows height.
+    const { ctx, page } = await fresh(1280);
+    await page.click('.ob-skip');
+    await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
+    await page.waitForTimeout(200);
+    await page.fill('#pf-name', 'Roro'); await page.selectOption('#pf-sex', 'female'); await page.fill('#pf-age', '29'); await page.fill('#pf-cm', '168');
+    await page.click('[data-action="save-profile"]');
+    await page.reload({ waitUntil: 'networkidle' });
+    const p = (await stored(page)).preferences;
+    ok('Settings -> Your profile saves name, sex, age and height', p.userName === 'Roro' && p.sex === 'female' && p.age === 29 && p.heightCm === 168,
+       JSON.stringify({ n: p.userName, s: p.sex, a: p.age, h: p.heightCm }));
+    await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
+    await page.waitForTimeout(200);
+    await page.fill('#pf-cm', '20');
+    await page.click('[data-action="save-profile"]');
+    const bad = await page.evaluate(() => ({ toast: [...document.querySelectorAll('.toast')].map((t) => t.textContent).join('|'), h: JSON.parse(localStorage.getItem('setwise-personal-v1')).preferences.heightCm }));
+    ok('an impossible height in Settings is refused and nothing changes', /Height must be between/.test(bad.toast) && bad.h === 168, JSON.stringify(bad));
+    for (const theme of ['dark', 'light']) {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await page.waitForTimeout(350);
+      const f = (await contrastFailures(page)).filter((x) => /profile|Name|Sex|Age|Height|Body weight|Save profile|years|cm/.test(x));
+      ok(`Your profile passes WCAG AA in the ${theme} theme`, f.length === 0, f.join(' | ') || 'all text passes');
+    }
+    await page.evaluate(() => document.querySelector('[data-view="body"]').click());
+    await page.waitForTimeout(200);
+    const bodyView = await page.evaluate(() => ({ intro: document.querySelector('.page-intro p').textContent, bmi: /\bBMI\b/i.test(document.querySelector('#app-content').textContent) }));
+    ok('Body metrics shows the height (and no BMI)', /Height: 168 cm\./.test(bodyView.intro) && !bodyView.bmi, bodyView.intro);
+    await ctx.close();
+  }
+  {
+    // Redo setup pre-fills About you from the profile and the latest weigh-in.
+    const { ctx, page } = await fresh(1280);
+    await page.evaluate(() => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], workouts: [], customExercises: [],
+      preferences: { unit: 'kg', onboardedAt: 'x', sex: 'female', age: 29, heightCm: 168 },
+      measurements: [{ id: 'm', date: '2026-01-01', weight: 61.5, waist: 0, hip: 0, chest: 0, notes: '' }] })));
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
+    await page.click('[data-action="setup-plan"]');
+    await page.click('.ob-foot .button-primary');
+    const pre = await page.evaluate(() => ({ sex: document.querySelector('[data-ob-set="sex"][aria-checked="true"]')?.dataset.value, age: document.querySelector('#ob-age').value, cm: document.querySelector('#ob-cm').value, w: document.querySelector('#ob-weight').value }));
+    ok('Redo setup pre-fills About you', pre.sex === 'female' && pre.age === '29' && pre.cm === '168' && pre.w === '61.5', JSON.stringify(pre));
+    await ctx.close();
+  }
+  {
+    // × body weight: shown in the finish summary and records when a weigh-in exists.
+    const seed = (withWeight) => JSON.stringify({ version: 1, routines: [], customExercises: [],
+      preferences: { unit: 'kg', onboardedAt: 'x' },
+      measurements: withWeight ? [{ id: 'm', date: '2026-01-01', weight: 80, waist: 0, hip: 0, chest: 0, notes: '' }] : [],
+      workouts: [{ id: 'p', name: 'Past', date: '2026-01-02', startedAt: '2026-01-02T10:00:00Z', duration: 40,
+        exercises: [{ exerciseId: 'barbell-bench-press', targetSets: 1, targetReps: 5, sets: [{ weight: 80, reps: 5, seconds: 0, rpe: null, type: 'working' }] }] }],
+      activeWorkout: { id: 'n', name: 'Today', date: '2026-02-01', startedAt: '2026-02-01T10:00:00Z', notes: '',
+        exercises: [{ exerciseId: 'barbell-bench-press', targetSets: 1, targetReps: 5, rest: 90, sets: [{ weight: 88, reps: 5, seconds: 0, rpe: '', done: true, type: 'working' }] }] } });
+    const finish = async (withWeight) => {
+      const { ctx, page } = await fresh(1280);
+      await page.evaluate((x) => localStorage.setItem('setwise-personal-v1', x), seed(withWeight));
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.evaluate(() => document.querySelector('[data-view="train"]').click());
+      await page.click('[data-action="finish-workout"]'); await page.click('[data-action="confirm-finish"]');
+      await page.waitForTimeout(400);
+      const pr = await page.evaluate(() => document.querySelector('.summary-prs li')?.textContent || '');
+      await page.click('[data-action="close-modal"]');
+      const rec = await page.evaluate(() => [...document.querySelectorAll('.pr-item small')].map((x) => x.textContent).join('|'));
+      await ctx.close();
+      return { pr, rec };
+    };
+    const yes = await finish(true), no = await finish(false);
+    ok('the summary shows the record as × body weight when a weigh-in exists', /88 kg.*1\.1× body weight/.test(yes.pr), yes.pr);
+    ok('Personal records show × body weight too', /× body weight/.test(yes.rec), yes.rec);
+    ok('without a weigh-in, no × body weight is shown', !/body weight/.test(no.pr) && !/body weight/.test(no.rec), no.pr + ' / ' + no.rec);
   }
 }
 
