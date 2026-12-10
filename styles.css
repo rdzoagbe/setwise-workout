@@ -217,3 +217,10 @@ h4.ex-history-title{margin:16px 0 8px;font-size:13px}
 .trainer-exercise.superset-cont{margin-top:-6px;border-top-left-radius:0;border-top-right-radius:0}
 .trainer-exercise.in-superset:not(.superset-end){border-bottom-left-radius:0;border-bottom-right-radius:0}
 .superset-tag{display:inline-block;margin:0 0 10px;padding:3px 9px;border-radius:999px;background:var(--accent);color:#1b291c;font:600 11px 'DM Sans',sans-serif}
+
+/* Plate loader under barbell exercises in a workout. */
+.plate-line{display:flex;flex-direction:column;gap:6px;margin:10px 0 2px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px}
+.plate-line small{color:var(--ink);font-size:12px}
+.plate-line .plate-short{color:var(--muted)}
+.plate-line .plate-chips{display:flex;flex-wrap:wrap;gap:6px}
+.plate-line .plate{display:inline-flex;align-items:center;justify-content:center;min-width:36px;padding:4px 8px;border-radius:6px;background:var(--accent);color:#1b291c;font:600 12px 'DM Mono',monospace}

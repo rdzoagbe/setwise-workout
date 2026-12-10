@@ -1589,6 +1589,80 @@ const contrastFailures = (page) => page.evaluate(() => {
   await ctx.close();
 }
 
+// ---------- 30. Repeated exercises: set actions hit the card used; plate loader ----------
+{
+  const S = (w, t = 'working') => ({ weight: w, reps: 0, seconds: 0, rpe: '', done: false, type: t });
+  const ex = (id, sets) => ({ exerciseId: id, targetSets: sets.length, targetReps: 6, rest: 90, sets });
+  const open = async (exercises, prefs = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    await page.goto(BASE + '/app.html');
+    await page.evaluate(([a, pr]) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [],
+      preferences: { unit: 'kg', onboardedAt: 'x', ...pr }, activeWorkout: { id: 'a', name: 'W', date: '2026-12-10', startedAt: '2026-12-10T09:30:00Z', notes: '', exercises: a } })), [exercises, prefs]);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => document.querySelector('[data-view="train"]').click());
+    await page.waitForTimeout(200);
+    return { ctx, page };
+  };
+  const aw = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')).activeWorkout.exercises);
+  {
+    const { ctx, page } = await open([ex('barbell-bench-press', [S(60)]), ex('dumbbell-biceps-curl', [S(12)]), ex('barbell-bench-press', [S(80)])]);
+    await page.click('[data-action="toggle-set"][data-idx="2"]');
+    let a = await aw(page);
+    ok('ticking a set on the second copy of an exercise ticks that copy', a[2].sets[0].done === true && a[0].sets[0].done === false, JSON.stringify(a.map((x) => x.sets[0].done)));
+    await page.fill('[data-set-field="weight"][data-idx="2"][data-set="0"]', '85');
+    a = await aw(page);
+    ok('typing a load on the second copy changes that copy', a[2].sets[0].weight === 85 && a[0].sets[0].weight === 60, JSON.stringify(a.map((x) => x.sets[0].weight)));
+    await page.click('[data-action="add-set"][data-idx="2"]');
+    a = await aw(page);
+    ok('adding a set to the second copy adds it there', a[2].sets.length === 2 && a[0].sets.length === 1, JSON.stringify(a.map((x) => x.sets.length)));
+    await page.click('[data-action="remove-workout-exercise"][data-idx="2"]');
+    a = await aw(page);
+    ok('removing the second copy keeps the first', a.length === 2 && a[0].exerciseId === 'barbell-bench-press' && a[0].sets[0].weight === 60, JSON.stringify(a.map((x) => x.exerciseId)));
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open([ex('barbell-bench-press', [S(40, 'warmup'), S(82.5), S(81)]), ex('dumbbell-biceps-curl', [S(12)])]);
+    const line = () => page.evaluate(() => ({ text: document.querySelector('#plates-0 small').textContent, plates: [...document.querySelectorAll('#plates-0 .plate')].map((p) => p.textContent), short: document.querySelector('#plates-0 .plate-short')?.textContent || '' }));
+    let l = await line();
+    ok('a barbell exercise shows the plates for the next set (82.5 kg = 20 kg bar + 25, 5, 1.25 per side)',
+       /Set 1 · 82\.5 kg = 20 kg bar/.test(l.text) && JSON.stringify(l.plates) === '["25","5","1.25"]', JSON.stringify(l));
+    ok('non-barbell exercises have no plate line', !(await page.$('#plates-1')));
+    await page.focus('[data-set-field="weight"][data-idx="0"][data-set="0"]');
+    l = await line();
+    ok('focusing a set shows that set\'s plates (warm-up 40 kg: 10 per side)', /Warm-up · 40 kg/.test(l.text) && JSON.stringify(l.plates) === '["10"]', JSON.stringify(l));
+    await page.fill('[data-set-field="weight"][data-idx="0"][data-set="2"]', '81');
+    l = await line();
+    ok('a load that cannot be made exactly says the closest one', /Closest you can load is 80 kg \(1 kg short\)/.test(l.short), JSON.stringify(l));
+    await page.fill('[data-set-field="weight"][data-idx="0"][data-set="2"]', '15');
+    l = await line();
+    ok('a load below the bar says so', /less than the 20 kg bar/.test(l.text), l.text);
+    for (const theme of ['dark', 'light']) {
+      await page.fill('[data-set-field="weight"][data-idx="0"][data-set="2"]', '82.5');
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await page.waitForTimeout(350);
+      const f = (await contrastFailures(page)).filter((x) => /bar|per side|Set 1|Warm-up|Closest|^"?(25|5|1\.25)/.test(x));
+      ok(`the plate line passes WCAG AA in the ${theme} theme`, f.length === 0, f.join(' | ') || 'all text passes');
+    }
+    await ctx.close();
+  }
+  {
+    // Imperial, and the bar weight from Settings (used by the calculator too).
+    const { ctx, page } = await open([ex('barbell-bench-press', [S(225 / 2.2046226218)])], { unit: 'lb' });
+    let l = await page.evaluate(() => [...document.querySelectorAll('#plates-0 .plate')].map((p) => p.textContent));
+    ok('in lb, 225 = 45 lb bar + 45 + 45 per side', JSON.stringify(l) === '["45","45"]', JSON.stringify(l));
+    await page.evaluate(() => document.querySelector('[data-view="settings"]').click()); await page.waitForTimeout(200);
+    await page.selectOption('[data-pref-bar]', '35');
+    await page.evaluate(() => document.querySelector('[data-view="train"]').click()); await page.waitForTimeout(200);
+    const t = await page.evaluate(() => document.querySelector('#plates-0 small').textContent);
+    ok('the bar weight set in Settings is used (35 lb bar)', /= 35 lb bar/.test(t), t);
+    await page.evaluate(() => document.querySelector('[data-view="tools"]').click()); await page.waitForTimeout(200);
+    ok('the plate calculator starts from that bar weight', (await page.inputValue('#bar-weight')) === '35');
+    ok('the workout fits a 390px phone with the plate line', !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
+    await ctx.close();
+  }
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);
