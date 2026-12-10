@@ -1505,6 +1505,70 @@ const contrastFailures = (page) => page.evaluate(() => {
   await ctx.close();
 }
 
+// ---------- 28. Reorder exercises and supersets ----------
+{
+  const ex = (id) => ({ exerciseId: id, targetSets: 1, targetReps: 10, rest: 60, sets: [{ weight: 20, reps: 10, seconds: 0, rpe: '', done: false, type: 'working' }] });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  await page.clock.install({ time: Date.parse('2026-12-10T10:00:00Z') });
+  await page.goto(BASE + '/app.html');
+  await page.evaluate((a) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [],
+    preferences: { unit: 'kg', onboardedAt: 'x' }, activeWorkout: { id: 'a', name: 'Arms', date: '2026-12-10', startedAt: '2026-12-10T09:30:00Z', notes: '', exercises: a } })),
+    [ex('barbell-bench-press'), ex('dumbbell-biceps-curl'), ex('cable-triceps-pushdown')]);
+  await page.reload();
+  await page.clock.runFor(500);
+  await page.evaluate(() => document.querySelector('[data-view="train"]').click());
+  await page.clock.runFor(300);
+  const order = () => page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')).activeWorkout.exercises.map((e) => e.exerciseId.split('-')[1] + (e.superset ? '*' : '')));
+  const labels = () => page.evaluate(() => [...document.querySelectorAll('.superset-tag')].map((t) => t.textContent));
+  await page.click('[data-action="move-ex"][data-dir="up"][data-ex="cable-triceps-pushdown"]');
+  ok('Move up reorders the workout', JSON.stringify(await order()) === '["bench","biceps","triceps"]'.replace('"biceps","triceps"', '"triceps","biceps"'), JSON.stringify(await order()));
+  ok('the first exercise cannot move up and the last cannot move down',
+     await page.evaluate(() => document.querySelector('[data-action="move-ex"][data-dir="up"][data-ex="barbell-bench-press"]').disabled && document.querySelector('[data-action="move-ex"][data-dir="down"][data-ex="dumbbell-biceps-curl"]').disabled));
+  await page.reload(); await page.clock.runFor(500);
+  await page.evaluate(() => document.querySelector('[data-view="train"]').click()); await page.clock.runFor(300);
+  ok('the new order survives a reload', JSON.stringify(await order()) === '["bench","triceps","biceps"]', JSON.stringify(await order()));
+  // Superset triceps + biceps.
+  await page.click('[data-action="superset-next"][data-ex="cable-triceps-pushdown"]');
+  ok('Superset with next links the pair and labels them A1 / A2', JSON.stringify(await order()) === '["bench","triceps*","biceps*"]'
+     && JSON.stringify(await labels()) === '["Superset A1 · go straight to the next","Superset A2 · rest after this"]', JSON.stringify({ o: await order(), l: await labels() }));
+  const restRunning = () => page.evaluate(() => document.querySelector('#rest-clock').classList.contains('active'));
+  await page.click('[data-action="toggle-set"][data-ex="cable-triceps-pushdown"]'); await page.clock.runFor(1500);
+  const afterFirst = await restRunning();
+  await page.click('[data-action="toggle-set"][data-ex="dumbbell-biceps-curl"]'); await page.clock.runFor(1500);
+  const afterLast = await restRunning();
+  ok('in a superset, rest starts only after the last exercise of the group', afterFirst === false && afterLast === true, JSON.stringify({ afterFirst, afterLast }));
+  // Moving an exercise out of its group unlinks it (and the lone partner).
+  await page.click('[data-action="move-ex"][data-dir="up"][data-ex="cable-triceps-pushdown"]');
+  ok('moving an exercise out of its superset breaks the link', JSON.stringify(await order()) === '["triceps","bench","biceps"]', JSON.stringify(await order()));
+  // Link again, save as routine, start it: order and superset come back.
+  await page.click('[data-action="superset-next"][data-ex="barbell-bench-press"]');
+  await page.click('[data-action="superset-unlink"][data-ex="dumbbell-biceps-curl"]');
+  ok('Unlink superset removes the pairing', JSON.stringify(await order()) === '["triceps","bench","biceps"]', JSON.stringify(await order()));
+  await page.click('[data-action="superset-next"][data-ex="barbell-bench-press"]');
+  await page.click('[data-action="save-workout-routine"]');
+  await page.fill('#routine-form [name="name"]', 'Arms SS');
+  await page.click('[data-action="save-routine"]');
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('setwise-personal-v1')); d.activeWorkout = null; localStorage.setItem('setwise-personal-v1', JSON.stringify(d)); });
+  await page.reload(); await page.clock.runFor(500);
+  const routineId = await page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')).routines.find((r) => r.name === 'Arms SS').id);
+  await page.evaluate((rid) => { document.querySelector('[data-view="routines"]').click(); }, routineId);
+  await page.clock.runFor(200);
+  await page.evaluate((rid) => document.querySelector(`[data-action="start-routine"][data-id="${rid}"]`).click(), routineId);
+  await page.clock.runFor(300);
+  ok('save as routine, then start it: the order and superset come back', JSON.stringify(await order()) === '["triceps","bench*","biceps*"]', JSON.stringify(await order()));
+  ok('reorder and superset buttons have descriptive labels', await page.evaluate(() =>
+     !!document.querySelector('[aria-label="Move Barbell Bench Press up"]') && !!document.querySelector('[aria-label="Remove Barbell Bench Press from its superset"]')));
+  ok('the workout with a superset fits a 390px phone', !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+    await page.clock.runFor(400);
+    const f = (await contrastFailures(page)).filter((x) => /Superset|Unlink|↑|↓/.test(x));
+    ok(`superset labels and buttons pass WCAG AA in the ${theme} theme`, f.length === 0, f.join(' | ') || 'all text passes');
+  }
+  await ctx.close();
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);
