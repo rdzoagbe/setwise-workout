@@ -55,6 +55,7 @@ Anyone can see the source code in a public repository. Your personal training da
 - Editable routines and custom exercises, including saving an active workout as a reusable routine
 - Edit saved sessions, log timed holds in seconds, and set a weekly session target
 - Reorder exercises during a workout (↑ / ↓) and pair them into supersets (A1, A2 ...): within a superset the rest timer starts only after the last exercise of the group. Saving the workout as a routine keeps the order and the supersets
+- Plate loader on barbell exercises: shows the plates per side for the next set (or the set being edited), with the closest loadable weight when the exact load can't be made. Bar weight is set in Settings (kg 20/15/10, lb 45/35/25/15)
 - A rest timer that keeps correct time when the phone is locked or the page reloads, vibrates when rest ends (Android) and can play a short tone; the screen stays on during a workout where the browser supports it (both are in Settings)
 - A workout summary when you finish, with duration, working sets, volume and any new personal records, and a "next: try …" suggestion when you hit every target last time
 - Persistent workout logging with warm-up and working sets, reps or hold time, load, RPE, notes, previous-session reference, and rest timer
