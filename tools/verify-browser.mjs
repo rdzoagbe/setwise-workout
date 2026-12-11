@@ -1633,7 +1633,17 @@ const contrastFailures = (page) => page.evaluate(() => {
     ok('focusing a set shows that set\'s plates (warm-up 40 kg: 10 per side)', /Warm-up · 40 kg/.test(l.text) && JSON.stringify(l.plates) === '["10"]', JSON.stringify(l));
     await page.fill('[data-set-field="weight"][data-idx="0"][data-set="2"]', '81');
     l = await line();
-    ok('a load that cannot be made exactly says the closest one', /Closest you can load is 80 kg \(1 kg short\)/.test(l.short), JSON.stringify(l));
+    ok('a load that cannot be made exactly names the nearest loads below and above (81 kg: 80 or 82.5)', /Nearest: 80 kg \(1 kg under\) or 82\.5 kg \(1\.5 kg over\)/.test(l.short), JSON.stringify(l));
+    await page.fill('[data-set-field="weight"][data-idx="0"][data-set="2"]', '82');
+    l = await line();
+    ok('82 kg is shown as 0.5 kg under 82.5 kg, not just "closest 80 kg"', /Nearest: 80 kg \(2 kg under\) or 82\.5 kg \(0\.5 kg over\)/.test(l.short), JSON.stringify(l));
+    const t0 = Date.now();
+    await page.fill('[data-set-field="weight"][data-idx="0"][data-set="2"]', '1e20');
+    l = await line();
+    ok('an absurd load (1e20) does not freeze the app', /too heavy to show plates/.test(l.text) && Date.now() - t0 < 5000, JSON.stringify(l));
+    await page.fill('[data-set-field="weight"][data-idx="0"][data-set="2"]', '300');
+    l = await line();
+    ok('a heavy real load still works (300 kg: 140 per side)', JSON.stringify(l.plates) === '["25","25","25","25","25","15"]', JSON.stringify(l));
     await page.fill('[data-set-field="weight"][data-idx="0"][data-set="2"]', '15');
     l = await line();
     ok('a load below the bar says so', /less than the 20 kg bar/.test(l.text), l.text);
@@ -1658,6 +1668,8 @@ const contrastFailures = (page) => page.evaluate(() => {
     ok('the bar weight set in Settings is used (35 lb bar)', /= 35 lb bar/.test(t), t);
     await page.evaluate(() => document.querySelector('[data-view="tools"]').click()); await page.waitForTimeout(200);
     ok('the plate calculator starts from that bar weight', (await page.inputValue('#bar-weight')) === '35');
+    await page.fill('#plate-target', '1e20'); await page.waitForTimeout(150);
+    ok('the plate calculator refuses an absurd target instead of freezing', /Too heavy/.test(await page.textContent('#plate-output')));
     ok('the workout fits a 390px phone with the plate line', !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
     await ctx.close();
   }
