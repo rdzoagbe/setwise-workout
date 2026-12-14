@@ -1830,6 +1830,24 @@ const contrastFailures = (page) => page.evaluate(() => {
     await ctx.close();
   }
   {
+    // Warm-ups start empty; working sets take the last session's working loads in order.
+    const { ctx, page, errs } = await open([ex('barbell-bench-press', [S(20, 0, 'warmup'), S(0), S(0), S(0)])]);
+    await page.click('[data-action="swap-ex"][data-idx="0"]');
+    const to = (await options(page))[0].id;
+    await page.evaluate((id) => { const d = JSON.parse(localStorage.getItem('setwise-personal-v1'));
+      d.workouts = [{ id: 'old', name: 'Old', date: '2026-12-01', startedAt: '2026-12-01T10:00:00Z', exercises: [{ exerciseId: id, sets: [{ weight: 30, reps: 10, type: 'warmup' }, { weight: 50, reps: 8, type: 'working' }, { weight: 60, reps: 8, type: 'working' }, { weight: 70, reps: 6, type: 'working' }] }] }];
+      localStorage.setItem('setwise-personal-v1', JSON.stringify(d)); }, to);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => document.querySelector('[data-view="train"]').click());
+    await page.waitForTimeout(200);
+    await page.click('[data-action="swap-ex"][data-idx="0"]');
+    await page.click(`#swap-list [data-id="${to}"]`);
+    const w = (await aw(page))[0].sets.map((x) => x.type + ':' + x.weight).join(',');
+    ok('after a swap, warm-ups start empty and working sets get last time\'s working loads in order', w === 'warmup:0,working:50,working:60,working:70', w);
+    ok('the warm-up swap causes no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+  {
     // A timed hold swapped for a rep exercise gets a rep target, and the reverse.
     const { ctx, page } = await open([{ ...ex('plank', [S(0)]), targetReps: 30 }]);
     await page.click('[data-action="swap-ex"][data-idx="0"]');
