@@ -244,3 +244,7 @@ h4.ex-history-title{margin:16px 0 8px;font-size:13px}
 .vol-trend strong{color:inherit;font-family:'DM Mono',monospace}
 .summary-muscles{margin:12px 0 0;font-size:13px}
 @media (max-width:600px){.volume-body{grid-template-columns:1fr}.body-map{width:100%;max-width:240px;margin:0 auto}}
+
+/* Exercise swap */
+.swap-note{margin:0 0 12px;color:var(--muted);font-size:12px;line-height:1.5}
+.swap-note strong{color:inherit}
