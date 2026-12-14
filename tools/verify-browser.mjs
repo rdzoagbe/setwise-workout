@@ -1862,6 +1862,72 @@ const contrastFailures = (page) => page.evaluate(() => {
   }
 }
 
+// ---------- 33. Export workouts as CSV ----------
+{
+  const open = async (data) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+    const page = await ctx.newPage();
+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    await page.goto(BASE + '/app.html');
+    await page.evaluate((d) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], measurements: [], activeWorkout: null, ...d })), data);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
+    await page.waitForTimeout(200);
+    return { ctx, page, errs };
+  };
+  const grab = async (page) => {
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-action="export-csv"]')]);
+    const fs = await import('node:fs');
+    return { name: dl.suggestedFilename(), text: fs.readFileSync(await dl.path(), 'utf8') };
+  };
+  const data = (unit) => ({
+    preferences: { unit, onboardedAt: 'x' },
+    customExercises: [{ id: 'evil', name: '=1+2', muscle: 'Chest', equipment: 'Dumbbell', kind: 'Reps', instructions: '', custom: true }],
+    workouts: [
+      { id: 'w2', name: 'Later', date: '2026-12-10', startedAt: '2026-12-10T10:00:00Z', exercises: [{ exerciseId: 'evil', sets: [{ weight: 10, reps: 12, seconds: 0, rpe: null, type: 'working' }] }] },
+      { id: 'w1', name: 'Push, "heavy" day', date: '2026-12-01', startedAt: '2026-12-01T10:00:00Z', exercises: [{ exerciseId: 'barbell-bench-press', sets: [{ weight: 40, reps: 10, seconds: 0, rpe: null, type: 'warmup' }, { weight: 100, reps: 5, seconds: 0, rpe: 8.5, type: 'working' }] }] },
+    ],
+  });
+  {
+    const { ctx, page, errs } = await open(data('kg'));
+    const reqs = []; page.on('request', (r) => reqs.push(r.url()));
+    const { name, text } = await grab(page);
+    const lines = text.replace(/^﻿/, '').split('\r\n').filter(Boolean);
+    ok('the CSV starts with a UTF-8 BOM and uses CRLF line endings', text.startsWith('﻿') && text.includes('\r\n') && !/[^\r]\n/.test(text), JSON.stringify(text.slice(0, 40)));
+    ok('the CSV is named setwise-workouts-<date>.csv', /^setwise-workouts-\d{4}-\d{2}-\d{2}\.csv$/.test(name), name);
+    ok('the CSV header lists the columns with the weight unit', lines[0] === '"Date","Workout","Exercise","Muscle","Set","Set type","Weight (kg)","Reps","Seconds","RPE"', lines[0]);
+    ok('the CSV has one row per saved set, oldest workout first', lines.length === 4 && lines[1].startsWith('"2026-12-01"') && lines[3].startsWith('"2026-12-10"'), lines.join(' | '));
+    ok('a workout name with a comma and quote marks is quoted per RFC 4180', lines[1].includes(',"Push, ""heavy"" day",'), lines[1]);
+    ok('warm-up and working sets are labelled, with set numbers per exercise', /,1,"Warm-up",40,10,0,$/.test(lines[1]) && /,2,"Working",100,5,0,8\.5$/.test(lines[2]), lines[1] + ' | ' + lines[2]);
+    ok('a name that starts like a formula is exported as text', lines[3].includes(',"\'=1+2",'), lines[3]);
+    ok('exporting the CSV sends no network request', !reqs.some((u) => !u.startsWith('blob:') && !u.startsWith(BASE)), reqs.join(' | ') || 'none');
+    for (const theme of ['dark', 'light']) {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await page.waitForTimeout(350);
+      const f = (await contrastFailures(page)).filter((x) => /CSV|spreadsheets/.test(x));
+      ok(`the CSV export row passes WCAG AA in the ${theme} theme`, f.length === 0, f.join(' | ') || 'all text passes');
+    }
+    ok('the settings page with the CSV row fits a 390px phone', !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
+    ok('the CSV export causes no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(data('lb'));
+    const lines = (await grab(page)).text.replace(/^﻿/, '').split('\r\n');
+    ok('with lb selected, the CSV converts weights to pounds', lines[0].includes('"Weight (lb)"') && /,"Working",220\.46,5,/.test(lines[2]), lines[2]);
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open({ preferences: { unit: 'kg', onboardedAt: 'x' }, customExercises: [], workouts: [] });
+    let downloaded = false; page.on('download', () => { downloaded = true; });
+    await page.click('[data-action="export-csv"]');
+    await page.waitForTimeout(400);
+    const toast = await page.evaluate(() => document.body.innerText);
+    ok('with no saved workouts, the CSV export explains why and downloads nothing', !downloaded && /No saved workouts to export yet\./.test(toast));
+    await ctx.close();
+  }
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);
