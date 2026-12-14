@@ -1037,6 +1037,7 @@ const contrastFailures = (page) => page.evaluate(() => {
     for (const theme of ['dark', 'light']) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
       await page.clock.runFor(400);
+      await new Promise((r) => setTimeout(r, 400)); // CSS colour transitions run on real time, not the fake clock
       const f = await contrastFailures(page);
       ok(`workout summary passes WCAG AA in the ${theme} theme`, f.length === 0, f.slice(0, 4).join(' | ') || 'all text passes');
     }
@@ -1628,6 +1629,13 @@ const contrastFailures = (page) => page.evaluate(() => {
     ok('a barbell exercise shows the plates for the next set (82.5 kg = 20 kg bar + 25, 5, 1.25 per side)',
        /Set 1 · 82\.5 kg = 20 kg bar/.test(l.text) && JSON.stringify(l.plates) === '["25","5","1.25"]', JSON.stringify(l));
     ok('non-barbell exercises have no plate line', !(await page.$('#plates-1')));
+    for (const theme of ['dark', 'light']) {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await page.waitForTimeout(350);
+      const f = (await contrastFailures(page)).filter((x) => /^"\d+:\d\d"/.test(x));
+      ok(`the workout and rest clocks pass WCAG AA in the ${theme} theme`, f.length === 0, f.join(' | ') || 'clocks pass');
+    }
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
     await page.focus('[data-set-field="weight"][data-idx="0"][data-set="0"]');
     l = await line();
     ok('focusing a set shows that set\'s plates (warm-up 40 kg: 10 per side)', /Warm-up · 40 kg/.test(l.text) && JSON.stringify(l.plates) === '["10"]', JSON.stringify(l));
@@ -1671,6 +1679,98 @@ const contrastFailures = (page) => page.evaluate(() => {
     await page.fill('#plate-target', '1e20'); await page.waitForTimeout(150);
     ok('the plate calculator refuses an absurd target instead of freezing', /Too heavy/.test(await page.textContent('#plate-output')));
     ok('the workout fits a 390px phone with the plate line', !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
+    await ctx.close();
+  }
+}
+
+// ---------- 31. Weekly muscle volume ----------
+{
+  const day = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return x.toISOString().slice(0, 10); };
+  const today = (new Date().getDay() + 6) % 7; // days since Monday
+  const W = (ago, ex) => ({ id: 'w' + ago + ex[0][0], name: 'S', date: day(ago), startedAt: day(ago) + 'T09:00:00Z', duration: 50,
+    exercises: ex.map(([id, sets]) => ({ exerciseId: id, sets: sets.map((t) => ({ weight: 60, reps: t === 'z' ? 0 : 8, seconds: 0, type: t === 'w' ? 'warmup' : 'working' })) })) });
+  const seed = (workouts, extra = {}) => ({ version: 1, routines: [], customExercises: [], measurements: [], preferences: { unit: 'kg', onboardedAt: 'x' }, workouts, ...extra });
+  const open = async (data) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    await page.goto(BASE + '/app.html');
+    await page.evaluate((d) => localStorage.setItem('setwise-personal-v1', JSON.stringify(d)), data);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => document.querySelector('[data-view="progress"]').click());
+    await page.waitForTimeout(250);
+    return { ctx, page, errs };
+  };
+  const rows = (page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#volume-panel .vol-row')].map((r) => [r.dataset.id, parseInt(r.querySelector('.vol-n').textContent, 10)])));
+  const data = seed([
+    W(0, [['barbell-bench-press', ['w', 'x', 'x', 'x']], ['dumbbell-biceps-curl', ['x', 'x', 'z']], ['barbell-back-squat', ['x', 'x', 'x', 'x']], ['my-hip-thrust', ['x', 'x']]]),
+    W(today + 2, [['barbell-bench-press', ['x', 'x']], ['barbell-row', ['x', 'x', 'x']]]),
+    W(today + 9, [['barbell-bench-press', ['x']]]),
+  ], { customExercises: [{ id: 'my-hip-thrust', name: 'My Hip Thrust', muscle: 'Glutes', equipment: 'Barbell', kind: 'Compound', instructions: '', custom: true }] });
+  {
+    const { ctx, page, errs } = await open(data);
+    let r = await rows(page);
+    ok('muscle volume counts completed working sets this week (warm-ups and empty sets excluded)', r.Chest === 3 && r.Biceps === 2 && r.Quads === 4, JSON.stringify(r));
+    ok('a custom exercise counts under its own muscle group', r.Glutes === 2, JSON.stringify(r));
+    ok('last week\'s sets are not counted in "This week"; untrained groups show 0 sets', r.Back === 0 && r.Hamstrings === 0, JSON.stringify(r));
+    const map = await page.evaluate(() => [...new Set([...document.querySelectorAll('#volume-panel svg .bm-on')].map((x) => x.dataset.muscle))].sort());
+    ok('the body map shades only the trained muscle groups', JSON.stringify(map) === '["Biceps","Chest","Glutes","Quads"]', JSON.stringify(map));
+    await page.click('#volume-panel [data-action="vol-week"][data-id="1"]');
+    r = await rows(page);
+    ok('"Last week" shows last week\'s sets', r.Chest === 2 && r.Back === 3 && r.Quads === 0, JSON.stringify(r));
+    ok('the week buttons say which week is shown', (await page.getAttribute('#volume-panel [data-action="vol-week"][data-id="1"]', 'aria-pressed')) === 'true');
+    await page.click('#volume-panel [data-action="vol-week"][data-id="0"]');
+    await page.click('#volume-panel [data-action="vol-muscle"][data-id="Chest"]');
+    const trend = await page.textContent('#volume-panel .vol-trend');
+    ok('selecting a muscle shows its 4-week trend, oldest first (Chest: 0 → 1 → 2 → 3)', /Chest · last 4 weeks, oldest first: 0 → 1 → 2 → 3 sets/.test(trend), trend);
+    ok('the selected muscle is marked for screen readers', (await page.getAttribute('#volume-panel [data-id="Chest"]', 'aria-pressed')) === 'true');
+    for (const theme of ['dark', 'light']) {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await page.waitForTimeout(350);
+      const f = (await contrastFailures(page)).filter((x) => /Muscle volume|sets|Front|Back|This week|Last week|warm-ups|oldest first/.test(x));
+      ok(`the muscle volume card passes WCAG AA in the ${theme} theme`, f.length === 0, f.join(' | ') || 'all text passes');
+    }
+    ok('the muscle volume card fits a 390px phone', !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
+    ok('the progress page has no errors with muscle volume', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+  {
+    const { ctx, page, errs } = await open(seed([]));
+    const t = await page.textContent('#volume-panel');
+    ok('with no workouts the card asks you to log one', /Log a workout to see your weekly volume/.test(t) && errs.length === 0, t.slice(0, 120));
+    await ctx.close();
+  }
+  {
+    // A RepDB catalog exercise: it loads after the page renders, so the card must refresh.
+    const { ctx, page } = await open(seed([]));
+    await page.evaluate(() => document.querySelector('[data-view="exercises"]').click());
+    await page.waitForFunction(() => document.querySelector('.howto-button[data-id^="repdb-"]'), null, { timeout: 15000 });
+    const cat = await page.evaluate(() => { const b = [...document.querySelectorAll('.howto-button[data-id^="repdb-"]')].find((x) => x.closest('.exercise-card').querySelector('.muscle-chip').textContent !== 'Other'); return { id: b.dataset.id, muscle: b.closest('.exercise-card').querySelector('.muscle-chip').textContent }; });
+    await page.evaluate((d) => localStorage.setItem('setwise-personal-v1', JSON.stringify(d)), seed([W(0, [[cat.id, ['x', 'x', 'x', 'x', 'x']]])]));
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => document.querySelector('[data-view="progress"]').click());
+    await page.waitForTimeout(1500);
+    const r = await rows(page);
+    ok('a catalog exercise counts under its catalog muscle group once the catalog loads', r[cat.muscle] === 5 && !r.Other, JSON.stringify({ cat, r }));
+    await ctx.close();
+  }
+  {
+    // Finish summary lists the muscles worked.
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    await page.goto(BASE + '/app.html');
+    const S = (t, reps = 8) => ({ weight: 60, reps, seconds: 0, rpe: '', done: true, type: t });
+    await page.evaluate((a) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [],
+      preferences: { unit: 'kg', onboardedAt: 'x' }, activeWorkout: { id: 'a', name: 'W', date: new Date().toISOString().slice(0, 10), startedAt: new Date().toISOString(), notes: '', exercises: a } })),
+      [{ exerciseId: 'barbell-bench-press', targetSets: 3, targetReps: 8, rest: 90, sets: [S('warmup'), S('working'), S('working'), S('working')] },
+       { exerciseId: 'cable-triceps-pushdown', targetSets: 2, targetReps: 12, rest: 60, sets: [S('working'), S('working', 0)] }]);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => document.querySelector('[data-view="train"]').click()); await page.waitForTimeout(200);
+    await page.click('[data-action="finish-workout"]');
+    await page.click('[data-action="confirm-finish"]');
+    await page.waitForTimeout(300);
+    const m = await page.evaluate(() => document.querySelector('.summary-muscles')?.textContent || '');
+    ok('the workout summary lists the muscles worked (Chest 3 · Triceps 1)', /Muscles worked: Chest 3 · Triceps 1$/.test(m), m);
     await ctx.close();
   }
 }
