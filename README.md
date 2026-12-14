@@ -56,6 +56,7 @@ Anyone can see the source code in a public repository. Your personal training da
 - Edit saved sessions, log timed holds in seconds, and set a weekly session target
 - Reorder exercises during a workout (↑ / ↓) and pair them into supersets (A1, A2 ...): within a superset the rest timer starts only after the last exercise of the group. Saving the workout as a routine keeps the order and the supersets
 - Plate loader on barbell exercises: shows the plates per side for the next set (or the set being edited), with the closest loadable weight when the exact load can't be made. Bar weight is set in Settings (kg 20/15/10, lb 45/35/25/15)
+- Swap an exercise mid-workout for another one that trains the same muscle group (home-friendly equipment first for home setups, the same equipment first in a gym). Planned sets, reps and rest are kept; logged values on that card are cleared, with a warning
 - Muscle volume on Progress: completed working sets per muscle group for this week or last week (warm-ups not counted), a simple front/back body map, and a 4-week trend per muscle. The workout summary lists the muscles worked. Counts only, no targets
 - A rest timer that keeps correct time when the phone is locked or the page reloads, vibrates when rest ends (Android) and can play a short tone; the screen stays on during a workout where the browser supports it (both are in Settings)
 - A workout summary when you finish, with duration, working sets, volume and any new personal records, and a "next: try …" suggestion when you hit every target last time

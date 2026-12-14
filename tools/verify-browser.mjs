@@ -1775,6 +1775,93 @@ const contrastFailures = (page) => page.evaluate(() => {
   }
 }
 
+// ---------- 32. Swap an exercise during a workout ----------
+{
+  const S = (w, reps = 0, t = 'working') => ({ weight: w, reps, seconds: 0, rpe: '', done: reps > 0, type: t });
+  const ex = (id, sets) => ({ exerciseId: id, targetSets: sets.length, targetReps: 8, rest: 90, sets });
+  const open = async (exercises, prefs = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    await page.goto(BASE + '/app.html');
+    await page.evaluate(([a, pr]) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [],
+      preferences: { unit: 'kg', onboardedAt: 'x', ...pr }, activeWorkout: { id: 'a', name: 'W', date: '2026-12-14', startedAt: new Date().toISOString(), notes: '', exercises: a } })), [exercises, prefs]);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => document.querySelector('[data-view="train"]').click());
+    await page.waitForTimeout(200);
+    return { ctx, page, errs };
+  };
+  const aw = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')).activeWorkout.exercises);
+  const options = (page) => page.evaluate(() => [...document.querySelectorAll('#swap-list [data-action="swap-choice"]')].map((b) => ({ id: b.dataset.id, sub: b.querySelector('small').textContent })));
+  {
+    const { ctx, page, errs } = await open([ex('barbell-bench-press', [S(60, 8), S(60)]), ex('dumbbell-biceps-curl', [S(12)]), ex('barbell-bench-press', [S(40, 0, 'warmup'), S(80)])]);
+    await page.click('[data-action="swap-ex"][data-idx="2"]');
+    let o = await options(page);
+    ok('Swap lists only other exercises for the same muscle group', o.length > 2 && o.every((x) => /^Chest ·/.test(x.sub)) && !o.some((x) => x.id === 'barbell-bench-press'), JSON.stringify(o.slice(0, 4)));
+    ok('in a gym setup, exercises with the same equipment come first', /Barbell$/.test(o[0].sub), JSON.stringify(o.slice(0, 3)));
+    const pick = o.find((x) => x.id !== 'barbell-bench-press').id;
+    await page.click(`#swap-list [data-id="${pick}"]`);
+    const a = await aw(page);
+    ok('swapping the second copy changes only that card', a[2].exerciseId === pick && a[0].exerciseId === 'barbell-bench-press' && a[1].exerciseId === 'dumbbell-biceps-curl', JSON.stringify(a.map((x) => x.exerciseId)));
+    ok('the swap keeps the planned sets, set types and rest', a[2].sets.length === 2 && a[2].sets[0].type === 'warmup' && a[2].rest === 90 && a[2].targetReps === 8, JSON.stringify(a[2]));
+    ok('the swap clears the old exercise\'s logged values', a[2].sets.every((x) => !x.reps && !x.done), JSON.stringify(a[2].sets));
+    ok('the first copy keeps its logged set', a[0].sets[0].reps === 8 && a[0].sets[0].done === true);
+    await page.click('[data-action="swap-ex"][data-idx="0"]');
+    const note = await page.textContent('.swap-note');
+    ok('swapping a card with logged sets warns they will be cleared', /1 logged set on this card will be cleared/.test(note), note);
+    for (const theme of ['dark', 'light']) {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await page.waitForTimeout(350);
+      const f = (await contrastFailures(page)).filter((x) => /Swap|exercises|first|cleared|Chest ·|Barbell|Dumbbell|Machine|Cable/.test(x));
+      ok(`the swap picker passes WCAG AA in the ${theme} theme`, f.length === 0, f.join(' | ') || 'all text passes');
+    }
+    ok('the swap picker fits a 390px phone', !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
+    ok('swapping causes no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open([ex('barbell-back-squat', [S(100)])], { equipment: 'home' });
+    await page.click('[data-action="swap-ex"][data-idx="0"]');
+    const o = await options(page);
+    const firstNonHome = o.findIndex((x) => !/· (Dumbbell|Bodyweight|Kettlebell|Band)$/.test(x.sub));
+    const lastHome = o.map((x) => /· (Dumbbell|Bodyweight|Kettlebell|Band)$/.test(x.sub)).lastIndexOf(true);
+    ok('with home equipment, dumbbell and bodyweight options come first', o.length > 1 && lastHome >= 0 && (firstNonHome === -1 || lastHome < firstNonHome), JSON.stringify(o.map((x) => x.sub)));
+    ok('the swap picker says home equipment is listed first', /home equipment first/.test(await page.textContent('.swap-note')));
+    await ctx.close();
+  }
+  {
+    // Warm-ups start empty; working sets take the last session's working loads in order.
+    const { ctx, page, errs } = await open([ex('barbell-bench-press', [S(20, 0, 'warmup'), S(0), S(0), S(0)])]);
+    await page.click('[data-action="swap-ex"][data-idx="0"]');
+    const to = (await options(page))[0].id;
+    await page.evaluate((id) => { const d = JSON.parse(localStorage.getItem('setwise-personal-v1'));
+      d.workouts = [{ id: 'old', name: 'Old', date: '2026-12-01', startedAt: '2026-12-01T10:00:00Z', exercises: [{ exerciseId: id, sets: [{ weight: 30, reps: 10, type: 'warmup' }, { weight: 50, reps: 8, type: 'working' }, { weight: 60, reps: 8, type: 'working' }, { weight: 70, reps: 6, type: 'working' }] }] }];
+      localStorage.setItem('setwise-personal-v1', JSON.stringify(d)); }, to);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => document.querySelector('[data-view="train"]').click());
+    await page.waitForTimeout(200);
+    await page.click('[data-action="swap-ex"][data-idx="0"]');
+    await page.click(`#swap-list [data-id="${to}"]`);
+    const w = (await aw(page))[0].sets.map((x) => x.type + ':' + x.weight).join(',');
+    ok('after a swap, warm-ups start empty and working sets get last time\'s working loads in order', w === 'warmup:0,working:50,working:60,working:70', w);
+    ok('the warm-up swap causes no page errors', errs.length === 0, errs.join(' | '));
+    await ctx.close();
+  }
+  {
+    // A timed hold swapped for a rep exercise gets a rep target, and the reverse.
+    const { ctx, page } = await open([{ ...ex('plank', [S(0)]), targetReps: 30 }]);
+    await page.click('[data-action="swap-ex"][data-idx="0"]');
+    const o = await options(page);
+    const reps = o.find((x) => x.id !== 'plank' && !/plank|hold|side/i.test(x.id));
+    if (reps) {
+      await page.click(`#swap-list [data-id="${reps.id}"]`);
+      const kind = await page.evaluate((id) => document.querySelector('.trainer-exercise small')?.textContent || '', reps.id);
+      ok('swapping a hold for a rep exercise switches the target to reps', /× 8 reps/.test(kind), kind);
+    } else ok('swapping a hold for a rep exercise switches the target to reps', false, JSON.stringify(o));
+    await ctx.close();
+  }
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);
