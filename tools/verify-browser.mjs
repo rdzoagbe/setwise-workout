@@ -1928,6 +1928,107 @@ const contrastFailures = (page) => page.evaluate(() => {
   }
 }
 
+// ---------- 34. Progress photos (IndexedDB, on this device only) ----------
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  page.on('dialog', (d) => d.accept());
+  await page.goto(BASE + '/app.html');
+  await page.evaluate(() => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [], activeWorkout: null, preferences: { unit: 'kg', onboardedAt: 'x' } })));
+  await page.reload({ waitUntil: 'networkidle' });
+  // Test images made in the browser: a large PNG, and a JPEG with an EXIF block carrying a marker.
+  const imgs = await page.evaluate(async () => {
+    const make = (w, h, type, color) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(w / 4, h / 4, w / 2, h / 2); return c.toDataURL(type).split(',')[1]; };
+    return { png: make(2000, 1500, 'image/png', '#3a6'), jpg: make(600, 900, 'image/jpeg', '#a63') };
+  });
+  const png = Buffer.from(imgs.png, 'base64');
+  const jpg0 = Buffer.from(imgs.jpg, 'base64');
+  const tiff = Buffer.concat([
+    Buffer.from([0x45, 0x78, 0x69, 0x66, 0, 0]), // "Exif\0\0"
+    Buffer.from([0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0]), // big-endian TIFF header, empty IFD
+    Buffer.from('SETWISEGPSMARK', 'latin1'),
+  ]);
+  const app1 = Buffer.concat([Buffer.from([0xff, 0xe1, (tiff.length + 2) >> 8, (tiff.length + 2) & 255]), tiff]);
+  const jpg = Buffer.concat([jpg0.subarray(0, 2), app1, jpg0.subarray(2)]);
+  const stored = () => page.evaluate(() => new Promise((res) => {
+    const r = indexedDB.open('setwise-photos', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('photos', { keyPath: 'id' });
+    r.onsuccess = () => {
+      const q = r.result.transaction('photos').objectStore('photos').getAll();
+      q.onsuccess = async () => {
+        const out = [];
+        for (const p of q.result) {
+          const t = new TextDecoder('latin1').decode(await p.blob.arrayBuffer());
+          out.push({ id: p.id, date: p.date, w: p.w, h: p.h, type: p.blob.type, exif: t.includes('Exif') || t.includes('SETWISEGPSMARK') });
+        }
+        r.result.close(); res(out);
+      };
+    };
+  }));
+  await page.evaluate(() => document.querySelector('[data-view="body"]').click());
+  await page.waitForSelector('#photo-panel');
+  await page.waitForTimeout(300);
+  ok('the Body page shows an empty progress photos panel', /No photos yet/.test(await page.textContent('#photo-grid')));
+  ok('the photos panel says photos stay on this device and are not in backups', /stay on this device only and are not in backups/.test(await page.textContent('#photo-panel')));
+  const reqs = []; const onReq = (r) => reqs.push(r.url()); page.on('request', onReq);
+  await page.fill('#photo-date', '2026-11-01');
+  await page.setInputFiles('#photo-file', { name: 'big.png', mimeType: 'image/png', buffer: png });
+  await page.click('#photo-form [type="submit"]');
+  await page.waitForFunction(() => document.querySelectorAll('#photo-grid img').length === 1);
+  await page.fill('#photo-date', '2026-12-01');
+  await page.setInputFiles('#photo-file', { name: 'gps.jpg', mimeType: 'image/jpeg', buffer: jpg });
+  await page.click('#photo-form [type="submit"]');
+  await page.waitForFunction(() => document.querySelectorAll('#photo-grid img').length === 2);
+  page.off('request', onReq);
+  let st = await stored();
+  const big = st.find((x) => x.date === '2026-11-01'), gps = st.find((x) => x.date === '2026-12-01');
+  ok('the test JPEG really carries the EXIF marker before upload', jpg.includes(Buffer.from('SETWISEGPSMARK', 'latin1')));
+  ok('a large photo is scaled down to 1080 px on its long side and saved as JPEG', !!big && big.w === 1080 && big.h === 810 && big.type === 'image/jpeg', JSON.stringify(big));
+  ok('a smaller photo keeps its size', !!gps && gps.w === 600 && gps.h === 900, JSON.stringify(gps));
+  ok('saved photos carry no EXIF metadata (GPS location is dropped)', st.length === 2 && st.every((x) => !x.exif), JSON.stringify(st));
+  ok('adding photos sends nothing off the device', !reqs.some((u) => !u.startsWith('blob:') && !u.startsWith('data:') && !u.startsWith(BASE)), reqs.filter((u) => !u.startsWith(BASE)).join(' | ') || 'none');
+  ok('the newest photo is listed first', /Dec/.test(await page.textContent('#photo-grid .photo-card:first-child .photo-date')));
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.evaluate(() => document.querySelector('[data-view="body"]').click());
+  await page.waitForFunction(() => document.querySelectorAll('#photo-grid img').length === 2);
+  ok('photos are still there after a reload', (await page.$$('#photo-grid img')).length === 2);
+  await page.waitForFunction(() => [...document.querySelectorAll('#photo-grid img')].every((i) => i.complete));
+  ok('the saved photos display', await page.evaluate(() => [...document.querySelectorAll('#photo-grid img')].every((i) => i.naturalWidth > 0)));
+  const ids = st.map((x) => x.id);
+  await page.click(`[data-action="photo-compare"][data-id="${gps.id}"]`);
+  await page.waitForTimeout(150);
+  ok('picking one photo asks for a second', /Pick one more photo/.test(await page.textContent('#photo-compare')));
+  await page.click(`[data-action="photo-compare"][data-id="${big.id}"]`);
+  await page.waitForFunction(() => document.querySelectorAll('#photo-compare img').length === 2);
+  const cmp = await page.evaluate(() => [...document.querySelectorAll('#photo-compare figcaption')].map((x) => x.textContent));
+  ok('two photos are compared side by side, older first', cmp.length === 2 && /Nov/.test(cmp[0]) && /Dec/.test(cmp[1]), JSON.stringify(cmp));
+  ok('the compare buttons report their state', (await page.getAttribute(`[data-action="photo-compare"][data-id="${big.id}"]`, 'aria-pressed')) === 'true');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#photo-grid .photo-card:first-child a.photo-button')]);
+  ok('a photo can be saved as a JPEG file', /^setwise-photo-2026-12-01\.jpg$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+    await page.waitForTimeout(350);
+    const f = (await contrastFailures(page)).filter((x) => /photo|Photo|Compar|Save|Delete|Clear|Nov|Dec|→/.test(x));
+    ok(`the photos panel passes WCAG AA in the ${theme} theme`, f.length === 0, f.join(' | ') || 'all text passes');
+  }
+  ok('the photos panel fits a 390px phone', !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
+  await page.click(`[data-action="photo-delete"][data-id="${gps.id}"]`);
+  await page.waitForFunction(() => document.querySelectorAll('#photo-grid img').length === 1);
+  st = await stored();
+  ok('deleting a photo removes only that photo and ends the comparison', st.length === 1 && st[0].id === big.id && (await page.$$('#photo-compare img')).length === 0, JSON.stringify(st.map((x) => x.date)));
+  await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
+  await page.waitForTimeout(200);
+  ok('Clear all local data says it includes progress photos', /progress photos/.test(await page.textContent('.settings-danger')));
+  await page.click('[data-action="reset-data"]');
+  await page.waitForTimeout(400);
+  st = await stored();
+  ok('Clear all local data also deletes progress photos', st.length === 0, JSON.stringify(st));
+  ok('progress photos cause no page errors', errs.length === 0, errs.join(' | '));
+  ok('progress photo ids are unique', new Set(ids).size === ids.length);
+  await ctx.close();
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);
