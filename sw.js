@@ -1,4 +1,4 @@
-const CACHE = "setwise-shell-v33";
+const CACHE = "setwise-shell-v34";
 
 // Required shell. cache.addAll() is atomic: if any one of these fails, install
 // rejects and the app gets NO offline support at all. Keep this list to files
@@ -9,7 +9,7 @@ const REQUIRED = ["./app.html", "./styles.css", "./exercise-guide.js", "./app.js
 // Optional extras. These are either generated at build time (bundled-guides.js)
 // or non-essential (icons), so they are cached individually and allowed to fail
 // without taking the whole install down with them.
-const OPTIONAL = ["./", "./index.html", "./landing.css", "./bundled-guides.js", "./icon.svg", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
+const OPTIONAL = ["./", "./index.html", "./landing.css", "./bundled-guides.js", "./icon.svg", "./icon-192.png", "./apple-touch-icon.png", "./icon-512.png", "./icon-maskable-512.png"];
 
 self.addEventListener("install", event => event.waitUntil(
   caches.open(CACHE).then(cache => cache.addAll(REQUIRED).then(() =>

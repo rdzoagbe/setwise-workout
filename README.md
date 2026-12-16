@@ -68,6 +68,8 @@ Anyone can see the source code in a public repository. Your personal training da
 - Metric/imperial display preference
 - Local JSON backup and restore
 - Dark interface by default, with a light theme in Settings. Both pass WCAG AA contrast on every screen
+- Phone-friendly sizing: text is at least 12 px, text fields use 16 px so iOS Safari does not zoom in, and every control on a phone is at least 44 × 44 px. Number fields open a numeric keyboard
+- Home-screen icons for Android (including a maskable icon with the logo inside the safe zone) and iPhone (`apple-touch-icon.png`). The phone status bar follows the chosen theme
 - Self-hosted webfonts, so no request ever leaves this origin and the typography works offline
 - Responsive layout and offline app shell; the 16 bundled video demos are local assets, while RepDB illustrations for movements without a local clip require an internet connection
 

@@ -3,13 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0e1310" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#eff1ed" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0e1310">
+  <meta name="theme-color" id="theme-color-meta" content="#0e1310">
   <meta name="description" content="Setwise is a free strength training log that runs in your browser and installs on your phone. Plan routines, log sets, track progress. No account, and your training data never leaves your device.">
   <title>Setwise — a free, private strength training log</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <script>/* In a browser this page always shows, so everyone can see it and press Start now.
      Only the INSTALLED app skips it: older installs still launch the old start URL "./",
      and opening a marketing page every time you launch an app would be wrong. That case
@@ -20,7 +19,7 @@
       var installed=(window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true;
       if(d!==null&&installed&&!/[?&]landing=1(&|$)/.test(location.search)){location.replace("./app.html"+location.hash);}
       var p=JSON.parse(d||"{}");
-      document.documentElement.setAttribute("data-theme",(p.preferences&&p.preferences.theme)==="light"?"light":"dark");
+      var lt=(p.preferences&&p.preferences.theme)==="light";document.documentElement.setAttribute("data-theme",lt?"light":"dark");if(lt)document.getElementById("theme-color-meta").setAttribute("content","#f4f5f1");
     }catch(e){document.documentElement.setAttribute("data-theme","dark");}</script>
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./landing.css">
