@@ -2029,6 +2029,48 @@ const contrastFailures = (page) => page.evaluate(() => {
   await ctx.close();
 }
 
+// ---------- 35. Progress photos: preview isolation and clearing during a save ----------
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  page.on('dialog', (d) => d.accept());
+  const seed = () => page.evaluate(() => localStorage.setItem(location.search.includes('demo=1') ? 'setwise-demo-v1' : 'setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [], activeWorkout: null, preferences: { unit: 'kg', onboardedAt: 'x' } })));
+  const count = (db) => page.evaluate((name) => new Promise((res) => { const r = indexedDB.open(name, 1); r.onupgradeneeded = () => r.result.createObjectStore('photos', { keyPath: 'id' }); r.onsuccess = () => { const q = r.result.transaction('photos').objectStore('photos').count(); q.onsuccess = () => { r.result.close(); res(q.result); }; }; }), db);
+  const pngB64 = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 300; c.height = 400; c.getContext('2d').fillRect(0, 0, 300, 400); return c.toDataURL('image/png').split(',')[1]; });
+  const png = Buffer.from(pngB64, 'base64');
+  const toBody = async () => { await page.evaluate(() => document.querySelector('[data-view="body"]').click()); await page.waitForSelector('#photo-grid'); await page.waitForTimeout(300); };
+  const add = async () => { await page.setInputFiles('#photo-file', { name: 'p.png', mimeType: 'image/png', buffer: png }); await page.click('#photo-form [type="submit"]'); };
+
+  // A personal photo, then the phone preview (?demo=1) must not see or delete it.
+  await page.goto(BASE + '/app.html'); await seed(); await page.reload({ waitUntil: 'networkidle' });
+  await toBody(); await add();
+  await page.waitForFunction(() => document.querySelectorAll('#photo-grid img').length === 1);
+  await page.goto(BASE + '/app.html?demo=1'); await seed(); await page.reload({ waitUntil: 'networkidle' });
+  await toBody();
+  ok('the phone preview does not show personal progress photos', (await page.$$('#photo-grid img')).length === 0 && /No photos yet/.test(await page.textContent('#photo-grid')));
+  await add();
+  await page.waitForFunction(() => document.querySelectorAll('#photo-grid img').length === 1);
+  await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
+  await page.waitForTimeout(200);
+  await page.click('[data-action="reset-data"]');
+  await page.waitForTimeout(400);
+  ok('clearing data in the phone preview keeps personal photos', (await count('setwise-photos')) === 1);
+  ok('clearing data in the phone preview deletes only preview photos', (await count('setwise-demo-photos')) === 0);
+
+  // Clearing local data while a photo is still being converted must not save it afterwards.
+  await page.goto(BASE + '/app.html'); await seed(); await page.reload({ waitUntil: 'networkidle' });
+  await page.evaluate(() => { const real = window.createImageBitmap.bind(window); window.createImageBitmap = (f) => new Promise((r) => setTimeout(() => r(real(f)), 1200)); });
+  await toBody(); await add();
+  await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
+  await page.waitForTimeout(150);
+  await page.click('[data-action="reset-data"]');
+  await page.waitForTimeout(2500);
+  ok('a photo still being converted is not saved after Clear all local data', (await count('setwise-photos')) === 0);
+  ok('photo isolation and clearing cause no page errors', errs.length === 0, errs.join(' | '));
+  await ctx.close();
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);
