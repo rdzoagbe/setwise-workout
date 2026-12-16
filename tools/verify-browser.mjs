@@ -2071,6 +2071,101 @@ const contrastFailures = (page) => page.evaluate(() => {
   await ctx.close();
 }
 
+// ---------- 36. App icons, status-bar colour, screen reader noise, readable text and touch sizes ----------
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  await page.goto(BASE + '/app.html', { waitUntil: 'networkidle' });
+  await page.evaluate(() => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [], activeWorkout: null, preferences: { unit: 'kg', onboardedAt: 'x' } })));
+  await page.reload({ waitUntil: 'networkidle' });
+
+  // Icons: right size, artwork centred (not a corner crop), maskable artwork inside the 40% safe circle (W3C Web App Manifest), touch icon opaque.
+  const icon = (src) => page.evaluate((src) => new Promise((res) => { const im = new Image(); im.onload = () => {
+    const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data, bg = [d[0], d[1], d[2]];
+    let n = 0, sx = 0, sy = 0, maxR = 0, opaque = true;
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) { const i = (y * c.width + x) * 4; if (d[i + 3] < 255) opaque = false;
+      if (Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) > 60) { n++; sx += x; sy += y; maxR = Math.max(maxR, Math.hypot(x + 0.5 - c.width / 2, y + 0.5 - c.height / 2)); } }
+    res({ w: c.width, h: c.height, cx: sx / n / c.width, cy: sy / n / c.height, rFrac: maxR / c.width, opaque, n }); }; im.onerror = () => res(null); im.src = src; }), src);
+  const i192 = await icon('./icon-192.png'), i512 = await icon('./icon-512.png'), mask = await icon('./icon-maskable-512.png'), touch = await icon('./apple-touch-icon.png');
+  ok('icon-192 is 192 x 192', i192 && i192.w === 192 && i192.h === 192, JSON.stringify(i192));
+  ok('icon-192 shows the whole logo, centred like icon-512', i192 && Math.abs(i192.cx - i512.cx) < 0.03 && Math.abs(i192.cy - i512.cy) < 0.03, `${i192?.cx},${i192?.cy} vs ${i512.cx},${i512.cy}`);
+  ok('maskable icon keeps the logo inside the 40% safe circle', mask && mask.w === 512 && mask.rFrac <= 0.4, String(mask?.rFrac));
+  ok('apple-touch-icon is a 180 x 180 opaque, centred logo', touch && touch.w === 180 && touch.h === 180 && touch.opaque && Math.abs(touch.cx - 0.5) < 0.05 && Math.abs(touch.cy - 0.5) < 0.05, JSON.stringify(touch));
+
+  // Manifest: dark splash background, matching theme colour, every icon loads at its declared size.
+  const man = await page.evaluate(() => fetch('./manifest.webmanifest').then((r) => r.json()));
+  ok('manifest background_color is the dark app background', man.background_color === '#262625', man.background_color);
+  ok('manifest theme_color matches the dark top bar', man.theme_color === '#0e1310', man.theme_color);
+  const sizes = await page.evaluate((icons) => Promise.all(icons.map((ic) => new Promise((res) => { const im = new Image(); im.onload = () => res(ic.sizes === 'any' ? im.naturalWidth > 0 : ic.sizes === im.naturalWidth + 'x' + im.naturalHeight); im.onerror = () => res(false); im.src = ic.src; }))), man.icons);
+  ok('every manifest icon loads at its declared size', sizes.length >= 3 && sizes.every(Boolean), JSON.stringify(sizes));
+
+  // One theme-color tag, following the theme on both pages, including the first paint after a reload.
+  const metas = () => page.evaluate(() => [...document.querySelectorAll('meta[name="theme-color"]')].map((m) => m.getAttribute('content') + (m.media ? '@' + m.media : '')));
+  ok('app has exactly one theme-color tag, dark by default', JSON.stringify(await metas()) === '["#0e1310"]', JSON.stringify(await metas()));
+  ok('app links the apple-touch-icon', await page.evaluate(() => document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href') === './apple-touch-icon.png'));
+  await page.evaluate(() => document.querySelector('[data-view="settings"]').click()); await page.waitForTimeout(200);
+  await page.click('[data-theme-pref="light"]'); await page.waitForTimeout(150);
+  ok('switching to light updates the status-bar colour', JSON.stringify(await metas()) === '["#f4f5f1"]', JSON.stringify(await metas()));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  ok('light theme status-bar colour is set before the app script runs', JSON.stringify(await metas()) === '["#f4f5f1"]', JSON.stringify(await metas()));
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => document.querySelector('[data-view="settings"]').click()); await page.waitForTimeout(200);
+  await page.click('[data-theme-pref="dark"]'); await page.waitForTimeout(150);
+  ok('switching back to dark restores the status-bar colour', JSON.stringify(await metas()) === '["#0e1310"]', JSON.stringify(await metas()));
+  const landing = await ctx.newPage();
+  await landing.goto(BASE + '/index.html', { waitUntil: 'domcontentloaded' });
+  const lm = await landing.evaluate(() => ({ metas: [...document.querySelectorAll('meta[name="theme-color"]')].map((m) => m.content), touch: !!document.querySelector('link[rel="apple-touch-icon"]') }));
+  ok('landing page has one theme-color tag and the apple-touch-icon', JSON.stringify(lm.metas) === '["#0e1310"]' && lm.touch, JSON.stringify(lm));
+  await landing.close();
+
+  // Screen readers: re-rendering the whole page must not be announced; toasts still are.
+  ok('#app-content is not an aria-live region', await page.evaluate(() => !document.getElementById('app-content').hasAttribute('aria-live')));
+  ok('toasts are still announced', await page.evaluate(() => !!document.getElementById('toast-root')?.getAttribute('aria-live')));
+
+  // Text >= 12 px, text fields 16 px (no iOS focus zoom), controls >= 44 px, numeric keyboards on number fields, at 390 px.
+  const audit = () => page.evaluate(() => {
+    const small = [], fields = [], tiny = [], modes = [], clipped = [];
+    for (const e of document.querySelectorAll('body *')) {
+      const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue; const cs = getComputedStyle(e); if (cs.visibility === 'hidden') continue;
+      if ([...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(cs.fontSize) < 12) small.push(e.tagName + '.' + e.className + ' ' + cs.fontSize);
+      if (e.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea') && parseFloat(cs.fontSize) < 16) fields.push(e.tagName + '.' + e.className + ' ' + cs.fontSize);
+      if (e.matches('input[type=number]') && !/^(decimal|numeric)$/.test(e.getAttribute('inputmode') || '')) modes.push(e.outerHTML.slice(0, 60));
+      if (e.matches('button,a[href],select,input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden])')) {
+        let w = r.width, h = r.height;
+        if (e.matches('.motion-toggle')) { const cx = r.left + w / 2, cy = r.top + h / 2, hit = (x, y) => e.contains(document.elementFromPoint(x, y)); e.scrollIntoView({ block: 'center' }); const r2 = e.getBoundingClientRect(), x0 = r2.left + r2.width / 2, y0 = r2.top + r2.height / 2; if (hit(x0, y0 - 21) && hit(x0, y0 + 21) && hit(x0 - 21, y0) && hit(x0 + 21, y0)) { w = h = 44; } }
+        if (e.closest('.footer') && e.matches('a')) { /* inline footer links are checked by height only */ w = Math.max(w, 44); }
+        if (r.right > innerWidth + 1 || r.left < -1) clipped.push(e.tagName + '.' + e.className + ' ' + Math.round(r.left) + '-' + Math.round(r.right));
+        if (w < 43.5 || h < 43.5) tiny.push(e.tagName + '.' + e.className + ' [' + (e.textContent.trim() || e.getAttribute('aria-label') || '').slice(0, 14) + '] ' + Math.round(w) + 'x' + Math.round(h));
+      }
+    }
+    const u = (a) => [...new Set(a)]; return { small: u(small), fields: u(fields), tiny: u(tiny), modes: u(modes), clipped: u(clipped), overflow: document.documentElement.scrollWidth - innerWidth };
+  });
+  const problems = { small: [], fields: [], tiny: [], modes: [], overflow: [] };
+  const collect = async (label) => { const a = await audit(); for (const k of ['small', 'fields', 'tiny', 'modes']) a[k].forEach((x) => problems[k].push(label + ': ' + x)); if (a.overflow > 0) problems.overflow.push(label + ' ' + a.overflow); a.clipped.forEach((x) => problems.overflow.push(label + ' off-screen: ' + x)); };
+  for (const theme of ['dark', 'light']) {
+    await page.goto(BASE + '/app.html?demo=1', { waitUntil: 'networkidle' });
+    await page.evaluate((t) => { const d = JSON.parse(localStorage.getItem('setwise-demo-v1') || '{}'); d.preferences = Object.assign(d.preferences || {}, { theme: t }); localStorage.setItem('setwise-demo-v1', JSON.stringify(d)); }, theme);
+    await page.reload({ waitUntil: 'networkidle' });
+    if (await page.$('.ob-skip')) { await collect(theme + ' onboarding'); await page.click('.ob-skip'); await page.waitForTimeout(200); }
+    for (const v of ['overview', 'train', 'routines', 'exercises', 'progress', 'body', 'tools', 'settings']) {
+      const has = await page.evaluate((v) => { const b = document.querySelector(`[data-view="${v}"]`); if (b) b.click(); return !!b; }, v);
+      if (has) { await page.waitForTimeout(250); await collect(theme + ' ' + v); }
+    }
+    await page.evaluate(() => document.querySelector('[data-view="overview"]').click()); await page.waitForTimeout(250);
+    await page.evaluate(() => document.querySelector('[data-action="start-routine"]').click()); await page.waitForTimeout(500);
+    await collect(theme + ' workout');
+  }
+  ok('no text smaller than 12 px on any screen at 390 px', problems.small.length === 0, problems.small.slice(0, 6).join(' | '));
+  ok('text fields use 16 px on phones (no iOS focus zoom)', problems.fields.length === 0, problems.fields.slice(0, 6).join(' | '));
+  ok('every button, link and field is at least 44 x 44 px at 390 px', problems.tiny.length === 0, problems.tiny.slice(0, 8).join(' | '));
+  ok('number fields open a numeric keyboard', problems.modes.length === 0, problems.modes.slice(0, 4).join(' | '));
+  ok('larger text and controls cause no horizontal scroll or off-screen controls', problems.overflow.length === 0, problems.overflow.join(' | '));
+  ok('icon, theme and size checks cause no page errors', errs.length === 0, errs.join(' | '));
+  await ctx.close();
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);

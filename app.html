@@ -3,18 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0e1310" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#eff1ed" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0e1310">
+  <meta name="theme-color" id="theme-color-meta" content="#0e1310">
   <meta name="description" content="A private, no-subscription strength training log. Plan sessions, track your lifts, and see your progress.">
   <title>Setwise — your training log</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <script>/* Apply the saved theme before first paint so a light-theme user does not
      see a dark flash. Mirrors applyTheme() in app.js; dark is the default. */
     try{var k=/[?&]demo=1(&|$)/.test(location.search)?"setwise-demo-v1":"setwise-personal-v1";
       var d=JSON.parse(localStorage.getItem(k)||"{}");
-      document.documentElement.setAttribute("data-theme",(d.preferences&&d.preferences.theme)==="light"?"light":"dark");
+      var lt=(d.preferences&&d.preferences.theme)==="light";document.documentElement.setAttribute("data-theme",lt?"light":"dark");if(lt)document.getElementById("theme-color-meta").setAttribute("content","#f4f5f1");
     }catch(e){document.documentElement.setAttribute("data-theme","dark");}</script>
   <link rel="stylesheet" href="./styles.css">
 </head>
@@ -48,7 +47,7 @@
         <div class="breadcrumbs"><span class="crumb-root">Workspace</span><span class="crumb-slash">/</span><strong id="page-heading">Overview</strong></div>
         <div class="top-actions"><span class="save-indicator"><i></i> Saved locally</span><button class="top-action-icon" data-view="settings" aria-label="Settings" title="Settings"><span data-icon="settings"></span></button><button class="button button-primary button-small" data-action="start-empty"><span data-icon="plus"></span> Start workout</button></div>
       </header>
-      <div class="content-wrap"><div id="app-content" aria-live="polite"></div><footer class="footer"><span>SETWISE · BUILT FOR YOUR NEXT REP</span><span><a href="https://repdb.co" target="_blank" rel="noopener noreferrer">Exercise data by RepDB (repdb.co)</a> <b>·</b> <a href="https://vitalanimations.com/free-pack" target="_blank" rel="noopener noreferrer">Exercise clips by Vital Animations</a> <b>·</b> Private training log <b>·</b> Free to use · Optional support, never a paywall</span></footer></div>
+      <div class="content-wrap"><div id="app-content"></div><footer class="footer"><span>SETWISE · BUILT FOR YOUR NEXT REP</span><span><a href="https://repdb.co" target="_blank" rel="noopener noreferrer">Exercise data by RepDB (repdb.co)</a> <b>·</b> <a href="https://vitalanimations.com/free-pack" target="_blank" rel="noopener noreferrer">Exercise clips by Vital Animations</a> <b>·</b> Private training log <b>·</b> Free to use · Optional support, never a paywall</span></footer></div>
     </main>
   </div>
   <div id="mobile-dock" class="mobile-dock" aria-label="Mobile navigation"></div>

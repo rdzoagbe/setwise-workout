@@ -20,7 +20,7 @@ body.landing{margin:0;background:var(--paper);color:var(--ink);font-family:'DM S
 
 /* The product visual: a set logger drawn in HTML/CSS. */
 .lp-mock{padding:18px;border:1px solid var(--line);border-radius:24px;background:var(--surface);box-shadow:var(--shadow)}
-.lp-mock-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;color:var(--muted);font:500 11px 'DM Mono',monospace;letter-spacing:.6px;text-transform:uppercase}
+.lp-mock-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;color:var(--muted);font:500 12px 'DM Mono',monospace;letter-spacing:.6px;text-transform:uppercase}
 .lp-live{display:inline-flex;align-items:center;gap:7px}
 .lp-live i{width:8px;height:8px;border-radius:50%;background:var(--accent)}
 .lp-clock{color:var(--ink);font-size:13px}
@@ -29,12 +29,12 @@ body.landing{margin:0;background:var(--paper);color:var(--ink);font-family:'DM S
 .lp-mock-title strong{font:700 15px Manrope,sans-serif}
 .lp-mock-title small{color:var(--muted);font-size:12px}
 .lp-mock-row{display:grid;grid-template-columns:36px 1fr 1fr 1fr 30px;align-items:center;gap:8px;padding:9px 6px;border-top:1px solid var(--line);font:500 13px 'DM Mono',monospace}
-.lp-mock-labels{border-top:0;padding-top:0;color:var(--muted);font-size:10px;letter-spacing:.6px}
+.lp-mock-labels{border-top:0;padding-top:0;color:var(--muted);font-size:12px;letter-spacing:.6px}
 .lp-mock-row.is-done span:not(.lp-tick){color:var(--muted)}
 .lp-tick{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--accent);color:#1b291c;font-size:13px}
 .lp-box{width:24px;height:24px;border:1px solid var(--quiet);border-radius:7px}
 .lp-mock-rest{display:flex;align-items:baseline;gap:10px;margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--nav);color:#eef3ee}
-.lp-mock-rest span{font:500 10px 'DM Mono',monospace;letter-spacing:.6px;text-transform:uppercase;opacity:.75}
+.lp-mock-rest span{font:500 12px 'DM Mono',monospace;letter-spacing:.6px;text-transform:uppercase;opacity:.75}
 .lp-mock-rest strong{font:800 26px Manrope,sans-serif;letter-spacing:-1px}
 .lp-mock-rest small{opacity:.75}
 
