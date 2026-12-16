@@ -963,7 +963,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   const benchSets = (w, reps) => reps.map((r) => ({ weight: w, reps: r, seconds: 0, rpe: null, type: 'working' }));
   const profile = ({ history = [80, [6, 6, 6]], active = [85, 5], unit = 'kg', ex = 'barbell-bench-press', histSets = 3 } = {}) => JSON.stringify({
     version: 1, routines: [], measurements: [], customExercises: [],
-    preferences: { unit, theme: 'dark', restSeconds: 90, onboardedAt: '2026-11-01' },
+    preferences: { unit, theme: 'dark', restSeconds: 90, onboardedAt: '2026-11-01', trainView: 'list' },
     workouts: history ? [{ id: 'past', name: 'Past', date: '2026-11-20', startedAt: '2026-11-20T10:00:00Z', duration: 40,
       exercises: [{ exerciseId: ex, targetSets: histSets, targetReps: 6, rest: 90, sets: benchSets(history[0], history[1]) }] }] : [],
     activeWorkout: { id: 'now', name: 'Today', date: '2026-11-23', startedAt: new Date(T0 - 30 * 60000).toISOString(), notes: '',
@@ -1091,7 +1091,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   await page.goto(BASE + '/app.html');
   await page.evaluate(() => localStorage.setItem('setwise-personal-v1', JSON.stringify({
     version: 1, measurements: [], customExercises: [], workouts: [],
-    preferences: { unit: 'kg', onboardedAt: 'x' },
+    preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list' },
     routines: [{ id: 'r1', name: 'Muscle building · Full Body A', focus: 'Full body', notes: '',
       exercises: [{ exerciseId: 'barbell-bench-press', sets: 3, reps: 6, rest: 90 }] }],
   })));
@@ -1186,7 +1186,7 @@ const contrastFailures = (page) => page.evaluate(() => {
     await ctx.close();
   }
   {
-    const { ctx, page } = await openWith(existing({ onboardedAt: 'x', experience: 'advanced', goal: 'strength', equipment: 'home', weeklyTarget: 4 }));
+    const { ctx, page } = await openWith(existing({ onboardedAt: 'x', trainView: 'list', experience: 'advanced', goal: 'strength', equipment: 'home', weeklyTarget: 4 }));
     await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
     await page.click('[data-action="setup-plan"]');
     const pre = [];
@@ -1280,7 +1280,7 @@ const contrastFailures = (page) => page.evaluate(() => {
     // Redo setup pre-fills About you from the profile and the latest weigh-in.
     const { ctx, page } = await fresh(1280);
     await page.evaluate(() => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], workouts: [], customExercises: [],
-      preferences: { unit: 'kg', onboardedAt: 'x', sex: 'female', age: 29, heightCm: 168 },
+      preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list', sex: 'female', age: 29, heightCm: 168 },
       measurements: [{ id: 'm', date: '2026-01-01', weight: 61.5, waist: 0, hip: 0, chest: 0, notes: '' }] })));
     await page.reload({ waitUntil: 'networkidle' });
     await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
@@ -1293,7 +1293,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   {
     // × body weight: shown in the finish summary and records when a weigh-in exists.
     const seed = (withWeight) => JSON.stringify({ version: 1, routines: [], customExercises: [],
-      preferences: { unit: 'kg', onboardedAt: 'x' },
+      preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list' },
       measurements: withWeight ? [{ id: 'm', date: '2026-01-01', weight: 80, waist: 0, hip: 0, chest: 0, notes: '' }] : [],
       workouts: [{ id: 'p', name: 'Past', date: '2026-01-02', startedAt: '2026-01-02T10:00:00Z', duration: 40,
         exercises: [{ exerciseId: 'barbell-bench-press', targetSets: 1, targetReps: 5, sets: [{ weight: 80, reps: 5, seconds: 0, rpe: null, type: 'working' }] }] }],
@@ -1326,7 +1326,7 @@ const contrastFailures = (page) => page.evaluate(() => {
     const page = await ctx.newPage();
     await page.goto(BASE + '/app.html');
     await page.evaluate(() => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], workouts: [], customExercises: [],
-      preferences: { unit: 'kg', onboardedAt: 'x', sex: 'male', demoModel: 'male', age: 30, heightCm: 168 }, measurements: [] })));
+      preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list', sex: 'male', demoModel: 'male', age: 30, heightCm: 168 }, measurements: [] })));
     await page.reload({ waitUntil: 'networkidle' });
     await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
     await page.waitForTimeout(200);
@@ -1392,7 +1392,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
   await page.goto(BASE + '/app.html');
-  await page.evaluate((w) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], preferences: { unit: 'kg', onboardedAt: 'x' }, workouts: w })), workouts);
+  await page.evaluate((w) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list' }, workouts: w })), workouts);
   await page.reload({ waitUntil: 'networkidle' });
   const openEx = async (id) => {
     await page.evaluate(() => { const c = document.querySelector('[data-action="close-modal"]'); if (c) c.click(); });
@@ -1464,7 +1464,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
   await page.goto(BASE + '/app.html');
-  await page.evaluate((w) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], preferences: { unit: 'kg', onboardedAt: 'x' }, workouts: w })), workouts);
+  await page.evaluate((w) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list' }, workouts: w })), workouts);
   await page.reload({ waitUntil: 'networkidle' });
   const openEx = async (id) => {
     await page.evaluate(() => { const c = document.querySelector('#modal-root [data-action="close-modal"]'); if (c) c.click(); });
@@ -1514,7 +1514,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   await page.clock.install({ time: Date.parse('2026-12-10T10:00:00Z') });
   await page.goto(BASE + '/app.html');
   await page.evaluate((a) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [],
-    preferences: { unit: 'kg', onboardedAt: 'x' }, activeWorkout: { id: 'a', name: 'Arms', date: '2026-12-10', startedAt: '2026-12-10T09:30:00Z', notes: '', exercises: a } })),
+    preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list' }, activeWorkout: { id: 'a', name: 'Arms', date: '2026-12-10', startedAt: '2026-12-10T09:30:00Z', notes: '', exercises: a } })),
     [ex('barbell-bench-press'), ex('dumbbell-biceps-curl'), ex('cable-triceps-pushdown')]);
   await page.reload();
   await page.clock.runFor(500);
@@ -1577,7 +1577,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   const page = await ctx.newPage();
   await page.goto(BASE + '/app.html');
   await page.evaluate((a) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [],
-    preferences: { unit: 'kg', onboardedAt: 'x' }, activeWorkout: { id: 'a', name: 'Dup', date: '2026-12-10', startedAt: '2026-12-10T09:30:00Z', notes: '', exercises: a } })),
+    preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list' }, activeWorkout: { id: 'a', name: 'Dup', date: '2026-12-10', startedAt: '2026-12-10T09:30:00Z', notes: '', exercises: a } })),
     [ex('barbell-bench-press', 60), ex('dumbbell-biceps-curl', 12), ex('barbell-bench-press', 80)]);
   await page.reload({ waitUntil: 'networkidle' });
   await page.evaluate(() => document.querySelector('[data-view="train"]').click());
@@ -1599,7 +1599,7 @@ const contrastFailures = (page) => page.evaluate(() => {
     const page = await ctx.newPage();
     await page.goto(BASE + '/app.html');
     await page.evaluate(([a, pr]) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [],
-      preferences: { unit: 'kg', onboardedAt: 'x', ...pr }, activeWorkout: { id: 'a', name: 'W', date: '2026-12-10', startedAt: '2026-12-10T09:30:00Z', notes: '', exercises: a } })), [exercises, prefs]);
+      preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list', ...pr }, activeWorkout: { id: 'a', name: 'W', date: '2026-12-10', startedAt: '2026-12-10T09:30:00Z', notes: '', exercises: a } })), [exercises, prefs]);
     await page.reload({ waitUntil: 'networkidle' });
     await page.evaluate(() => document.querySelector('[data-view="train"]').click());
     await page.waitForTimeout(200);
@@ -1689,7 +1689,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   const today = (new Date().getDay() + 6) % 7; // days since Monday
   const W = (ago, ex) => ({ id: 'w' + ago + ex[0][0], name: 'S', date: day(ago), startedAt: day(ago) + 'T09:00:00Z', duration: 50,
     exercises: ex.map(([id, sets]) => ({ exerciseId: id, sets: sets.map((t) => ({ weight: 60, reps: t === 'z' ? 0 : 8, seconds: 0, type: t === 'w' ? 'warmup' : 'working' })) })) });
-  const seed = (workouts, extra = {}) => ({ version: 1, routines: [], customExercises: [], measurements: [], preferences: { unit: 'kg', onboardedAt: 'x' }, workouts, ...extra });
+  const seed = (workouts, extra = {}) => ({ version: 1, routines: [], customExercises: [], measurements: [], preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list' }, workouts, ...extra });
   const open = async (data) => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();
@@ -1761,7 +1761,7 @@ const contrastFailures = (page) => page.evaluate(() => {
     await page.goto(BASE + '/app.html');
     const S = (t, reps = 8) => ({ weight: 60, reps, seconds: 0, rpe: '', done: true, type: t });
     await page.evaluate((a) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [],
-      preferences: { unit: 'kg', onboardedAt: 'x' }, activeWorkout: { id: 'a', name: 'W', date: new Date().toISOString().slice(0, 10), startedAt: new Date().toISOString(), notes: '', exercises: a } })),
+      preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list' }, activeWorkout: { id: 'a', name: 'W', date: new Date().toISOString().slice(0, 10), startedAt: new Date().toISOString(), notes: '', exercises: a } })),
       [{ exerciseId: 'barbell-bench-press', targetSets: 3, targetReps: 8, rest: 90, sets: [S('warmup'), S('working'), S('working'), S('working')] },
        { exerciseId: 'cable-triceps-pushdown', targetSets: 2, targetReps: 12, rest: 60, sets: [S('working'), S('working', 0)] }]);
     await page.reload({ waitUntil: 'networkidle' });
@@ -1785,7 +1785,7 @@ const contrastFailures = (page) => page.evaluate(() => {
     const errs = []; page.on('pageerror', (e) => errs.push(e.message));
     await page.goto(BASE + '/app.html');
     await page.evaluate(([a, pr]) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [],
-      preferences: { unit: 'kg', onboardedAt: 'x', ...pr }, activeWorkout: { id: 'a', name: 'W', date: '2026-12-14', startedAt: new Date().toISOString(), notes: '', exercises: a } })), [exercises, prefs]);
+      preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list', ...pr }, activeWorkout: { id: 'a', name: 'W', date: '2026-12-14', startedAt: new Date().toISOString(), notes: '', exercises: a } })), [exercises, prefs]);
     await page.reload({ waitUntil: 'networkidle' });
     await page.evaluate(() => document.querySelector('[data-view="train"]').click());
     await page.waitForTimeout(200);
@@ -1881,7 +1881,7 @@ const contrastFailures = (page) => page.evaluate(() => {
     return { name: dl.suggestedFilename(), text: fs.readFileSync(await dl.path(), 'utf8') };
   };
   const data = (unit) => ({
-    preferences: { unit, onboardedAt: 'x' },
+    preferences: { unit, onboardedAt: 'x', trainView: 'list' },
     customExercises: [{ id: 'evil', name: '=1+2', muscle: 'Chest', equipment: 'Dumbbell', kind: 'Reps', instructions: '', custom: true }],
     workouts: [
       { id: 'w2', name: 'Later', date: '2026-12-10', startedAt: '2026-12-10T10:00:00Z', exercises: [{ exerciseId: 'evil', sets: [{ weight: 10, reps: 12, seconds: 0, rpe: null, type: 'working' }] }] },
@@ -1918,7 +1918,7 @@ const contrastFailures = (page) => page.evaluate(() => {
     await ctx.close();
   }
   {
-    const { ctx, page } = await open({ preferences: { unit: 'kg', onboardedAt: 'x' }, customExercises: [], workouts: [] });
+    const { ctx, page } = await open({ preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list' }, customExercises: [], workouts: [] });
     let downloaded = false; page.on('download', () => { downloaded = true; });
     await page.click('[data-action="export-csv"]');
     await page.waitForTimeout(400);
@@ -1935,7 +1935,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   page.on('dialog', (d) => d.accept());
   await page.goto(BASE + '/app.html');
-  await page.evaluate(() => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [], activeWorkout: null, preferences: { unit: 'kg', onboardedAt: 'x' } })));
+  await page.evaluate(() => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [], activeWorkout: null, preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list' } })));
   await page.reload({ waitUntil: 'networkidle' });
   // Test images made in the browser: a large PNG, and a JPEG with an EXIF block carrying a marker.
   const imgs = await page.evaluate(async () => {
@@ -2035,7 +2035,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   page.on('dialog', (d) => d.accept());
-  const seed = () => page.evaluate(() => localStorage.setItem(location.search.includes('demo=1') ? 'setwise-demo-v1' : 'setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [], activeWorkout: null, preferences: { unit: 'kg', onboardedAt: 'x' } })));
+  const seed = () => page.evaluate(() => localStorage.setItem(location.search.includes('demo=1') ? 'setwise-demo-v1' : 'setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [], activeWorkout: null, preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list' } })));
   const count = (db) => page.evaluate((name) => new Promise((res) => { const r = indexedDB.open(name, 1); r.onupgradeneeded = () => r.result.createObjectStore('photos', { keyPath: 'id' }); r.onsuccess = () => { const q = r.result.transaction('photos').objectStore('photos').count(); q.onsuccess = () => { r.result.close(); res(q.result); }; }; }), db);
   const pngB64 = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 300; c.height = 400; c.getContext('2d').fillRect(0, 0, 300, 400); return c.toDataURL('image/png').split(',')[1]; });
   const png = Buffer.from(pngB64, 'base64');
@@ -2156,6 +2156,9 @@ const contrastFailures = (page) => page.evaluate(() => {
     await page.evaluate(() => document.querySelector('[data-view="overview"]').click()); await page.waitForTimeout(250);
     await page.evaluate(() => document.querySelector('[data-action="start-routine"]').click()); await page.waitForTimeout(500);
     await collect(theme + ' workout');
+    await page.click('[data-action="train-view"][data-mode="list"]'); await page.waitForTimeout(200);
+    await collect(theme + ' workout overview');
+    await page.click('[data-action="train-view"][data-mode="focus"]'); await page.waitForTimeout(100);
   }
   ok('no text smaller than 12 px on any screen at 390 px', problems.small.length === 0, problems.small.slice(0, 6).join(' | '));
   ok('text fields use 16 px on phones (no iOS focus zoom)', problems.fields.length === 0, problems.fields.slice(0, 6).join(' | '));
@@ -2163,6 +2166,90 @@ const contrastFailures = (page) => page.evaluate(() => {
   ok('number fields open a numeric keyboard', problems.modes.length === 0, problems.modes.slice(0, 4).join(' | '));
   ok('larger text and controls cause no horizontal scroll or off-screen controls', problems.overflow.length === 0, problems.overflow.join(' | '));
   ok('icon, theme and size checks cause no page errors', errs.length === 0, errs.join(' | '));
+  await ctx.close();
+}
+
+// ---------- 37. Focused workout view: one set at a time ----------
+{
+  const S = (w, t = 'working', reps = 0) => ({ weight: w, reps, seconds: 0, rpe: '', done: false, type: t });
+  const ex = (id, sets, extra = {}) => ({ exerciseId: id, targetSets: sets.length, targetReps: 8, rest: 90, sets, ...extra });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  const open = async (exercises, prefs = {}) => {
+    await page.goto(BASE + '/app.html');
+    await page.evaluate(([a, p]) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [],
+      preferences: { unit: 'kg', onboardedAt: 'x', restSeconds: 90, ...p }, activeWorkout: { id: 'a', name: 'Focus test', date: '2026-12-10', startedAt: '2026-12-10T09:30:00Z', notes: '', exercises: a } })), [exercises, prefs]);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.evaluate(() => document.querySelector('[data-view="train"]').click());
+    await page.waitForTimeout(200);
+  };
+  const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')).activeWorkout);
+  const now = () => page.evaluate(() => ({ name: document.getElementById('focus-title')?.textContent, set: document.querySelector('.focus-set-label')?.textContent }));
+  const complete = async (weight, reps) => {
+    if (weight !== undefined) await page.fill('.focus-input[data-set-field="weight"]', String(weight));
+    if (reps !== undefined) await page.fill('.focus-input[data-set-field="reps"], .focus-input[data-set-field="seconds"]', String(reps));
+    await page.click('[data-action="focus-complete"]'); await page.waitForTimeout(150);
+  };
+
+  // Default view, first set, typed values saved, rest started, next set shown with the load carried over.
+  await open([ex('barbell-bench-press', [S(0, 'warmup'), S(0), S(0)]), ex('dumbbell-biceps-curl', [S(10)])]);
+  ok('a workout opens in the focused view by default', await page.evaluate(() => !!document.querySelector('.focus-card') && !document.querySelector('.set-table') && document.querySelector('[data-action="train-view"][data-mode="focus"]').getAttribute('aria-pressed') === 'true'));
+  ok('the focused view starts with the first set, warm-up first', JSON.stringify(await now()) === '{"name":"Barbell Bench Press","set":"Warm-up 1 of 1"}', JSON.stringify(await now()));
+  ok('the reps field starts at the target, so it is visible before you log it', await page.inputValue('.focus-input[data-set-field="reps"]') === '8');
+  await complete(40, 10);
+  let a = await state();
+  ok('Complete set saves the typed load and reps and marks the set done', JSON.stringify(a.exercises[0].sets[0]) === JSON.stringify({ weight: 40, reps: 10, seconds: 0, rpe: '', done: true, type: 'warmup' }), JSON.stringify(a.exercises[0].sets[0]));
+  ok('Complete set starts the rest timer', !!a.restEndsAt && await page.textContent('[data-action="rest-toggle"]') === 'Pause');
+  ok('the next set is shown after completing one', JSON.stringify(await now()) === '{"name":"Barbell Bench Press","set":"Set 1 of 2"}', JSON.stringify(await now()));
+  ok('a warm-up load is not carried into the first working set', await page.inputValue('.focus-input[data-set-field="weight"]') === '');
+  await complete(60, 8);
+  ok('the next working set starts with the load just used', await page.inputValue('.focus-input[data-set-field="weight"]') === '60');
+  ok('there is exactly one rest clock on the focused view', await page.evaluate(() => document.querySelectorAll('#rest-clock').length === 1));
+  await page.fill('.focus-input[data-set-field="reps"]', '');
+  await page.click('[data-action="focus-complete"]'); await page.waitForTimeout(150);
+  a = await state();
+  ok('Complete set with no reps does not mark the set done', a.exercises[0].sets[2].done === false && /Enter the reps/.test(await page.textContent('#toast-root')));
+  await complete(62.5, 7);
+  ok('after the last set of a movement, the next movement is shown', JSON.stringify(await now()) === '{"name":"Dumbbell Biceps Curl","set":"Set 1 of 1"}', JSON.stringify(await now()));
+  ok('the next movement keeps its own planned load', await page.inputValue('.focus-input[data-set-field="weight"]') === '10');
+  await complete(undefined, 12);
+  ok('when every set is done, the focused view offers Finish session', await page.evaluate(() => /Every set is done/.test(document.querySelector('.focus-card').textContent) && !!document.querySelector('.focus-card [data-action="finish-workout"]')));
+  a = await state();
+  ok('all logged values are kept in the workout', JSON.stringify(a.exercises.map((e) => e.sets.map((s) => s.weight + 'x' + s.reps + (s.done ? '✓' : '')))) === '[["40x10✓","60x8✓","62.5x7✓"],["10x12✓"]]', JSON.stringify(a.exercises.map((e) => e.sets.map((s) => s.weight + 'x' + s.reps + (s.done ? '✓' : '')))));
+
+  // Superset order: sets alternate inside the superset; rest only after the last exercise of each round.
+  await open([ex('barbell-bench-press', [S(60), S(60)], { superset: 'g1' }), ex('barbell-row', [S(50), S(50)], { superset: 'g1' }), ex('dumbbell-biceps-curl', [S(10)])]);
+  const seq = [];
+  for (let k = 0; k < 5; k++) { const n = await now(); seq.push(n.name.split(' ').slice(-1)[0] + ' ' + n.set.replace(' of ', '/')); const before = (await state()).restEndsAt; await complete(undefined, 8); const after = (await state()).restEndsAt; seq.push(after && after !== before ? 'rest' : '-'); if (k === 4) break; }
+  ok('a superset alternates its exercises set by set, then moves on', JSON.stringify(seq) === JSON.stringify(['Press Set 1/2', '-', 'Row Set 1/2', 'rest', 'Press Set 2/2', '-', 'Row Set 2/2', 'rest', 'Curl Set 1/1', 'rest']), JSON.stringify(seq));
+
+  // Hold exercises log seconds.
+  await open([ex('plank', [S(0)], { targetReps: 45 })]);
+  ok('a hold shows a time field with its target', await page.evaluate(() => /Time \(sec\)/.test(document.querySelector('.focus-inputs').textContent)) && await page.inputValue('.focus-input[data-set-field="seconds"]') === '45');
+  await complete(undefined, 50);
+  ok('Complete set on a hold saves the seconds', (await state()).exercises[0].sets[0].seconds === 50);
+
+  // Overview keeps the full list, and the choice is remembered.
+  await open([ex('barbell-bench-press', [S(60), S(60)])]);
+  await page.click('[data-action="train-view"][data-mode="list"]'); await page.waitForTimeout(150);
+  ok('Overview shows the full set table', await page.evaluate(() => !!document.querySelector('.set-table') && !document.querySelector('.focus-card') && document.querySelectorAll('#rest-clock').length === 1));
+  await page.reload({ waitUntil: 'networkidle' }); await page.evaluate(() => document.querySelector('[data-view="train"]').click()); await page.waitForTimeout(200);
+  ok('the chosen workout view is remembered after a reload', await page.evaluate(() => !!document.querySelector('.set-table')));
+  await page.click('[data-action="train-view"][data-mode="focus"]'); await page.waitForTimeout(150);
+  ok('switching back to Focus shows one set again', !!(await page.$('.focus-card')));
+
+  // Fit, size and contrast on a phone in both themes.
+  const fails = [];
+  for (const theme of ['dark', 'light']) {
+    await open([ex('barbell-bench-press', [S(60), S(60)]), ex('barbell-row', [S(50)])], { theme });
+    const r = await page.evaluate(() => ({ ov: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('.focus-card button, .focus-card input, .train-view-toggle button, .focus-sets summary')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.width < 43.5 || b.height < 43.5) && !e.matches('.motion-toggle'); }).map((e) => e.className || e.tagName) }));
+    if (r.ov > 0) fails.push(theme + ' overflow ' + r.ov);
+    r.small.forEach((x) => fails.push(theme + ' small ' + x));
+    (await contrastFailures(page)).forEach((f) => fails.push(theme + ' contrast ' + f));
+  }
+  ok('the focused view fits 390 px, has 44 px controls and passes WCAG AA contrast in both themes', fails.length === 0, fails.slice(0, 6).join(' | '));
+  ok('the focused view causes no page errors', errs.length === 0, errs.join(' | '));
   await ctx.close();
 }
 
