@@ -2199,7 +2199,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   ok('the reps field starts at the target, so it is visible before you log it', await page.inputValue('.focus-input[data-set-field="reps"]') === '8');
   await complete(40, 10);
   let a = await state();
-  ok('Complete set saves the typed load and reps and marks the set done', JSON.stringify(a.exercises[0].sets[0]) === JSON.stringify({ weight: 40, reps: 10, seconds: 0, rpe: '', done: true, type: 'warmup' }), JSON.stringify(a.exercises[0].sets[0]));
+  ok('Complete set saves the typed load and reps and marks the set done', JSON.stringify((({ loadEdited, ...x }) => x)(a.exercises[0].sets[0])) === JSON.stringify({ weight: 40, reps: 10, seconds: 0, rpe: '', done: true, type: 'warmup' }), JSON.stringify(a.exercises[0].sets[0]));
   ok('Complete set starts the rest timer', !!a.restEndsAt && await page.textContent('[data-action="rest-toggle"]') === 'Pause');
   ok('the next set is shown after completing one', JSON.stringify(await now()) === '{"name":"Barbell Bench Press","set":"Set 1 of 2"}', JSON.stringify(await now()));
   ok('a warm-up load is not carried into the first working set', await page.inputValue('.focus-input[data-set-field="weight"]') === '');
@@ -2223,6 +2223,28 @@ const contrastFailures = (page) => page.evaluate(() => {
   const seq = [];
   for (let k = 0; k < 5; k++) { const n = await now(); seq.push(n.name.split(' ').slice(-1)[0] + ' ' + n.set.replace(' of ', '/')); const before = (await state()).restEndsAt; await complete(undefined, 8); const after = (await state()).restEndsAt; seq.push(after && after !== before ? 'rest' : '-'); if (k === 4) break; }
   ok('a superset alternates its exercises set by set, then moves on', JSON.stringify(seq) === JSON.stringify(['Press Set 1/2', '-', 'Row Set 1/2', 'rest', 'Press Set 2/2', '-', 'Row Set 2/2', 'rest', 'Curl Set 1/1', 'rest']), JSON.stringify(seq));
+
+  // Codex review fixes: last completed load beats a history pre-fill (but not a typed load);
+  // uneven supersets rest after a round that only one exercise has left; rest controls use the time shown.
+  await open([ex('barbell-bench-press', [S(60), S(60), S(60)])]);
+  await complete(70, 8);
+  ok('the load just lifted replaces a load pre-filled from history', await page.inputValue('.focus-input[data-set-field="weight"]') === '70', await page.inputValue('.focus-input[data-set-field="weight"]'));
+  await page.click('[data-action="train-view"][data-mode="list"]'); await page.waitForTimeout(150);
+  await page.fill('.set-input[data-set-field="weight"][data-set="2"]', '80');
+  await page.click('[data-action="train-view"][data-mode="focus"]'); await page.waitForTimeout(150);
+  await complete(undefined, 8);
+  ok('a load you typed for a later set is kept', await page.inputValue('.focus-input[data-set-field="weight"]') === '80', await page.inputValue('.focus-input[data-set-field="weight"]'));
+  await open([ex('barbell-bench-press', [S(60), S(60), S(60)], { superset: 'g2' }), ex('barbell-row', [S(50), S(50)], { superset: 'g2' }), ex('dumbbell-biceps-curl', [S(10)])]);
+  const seq2 = [];
+  for (let k = 0; k < 6; k++) { const n = await now(); seq2.push(n.name.split(' ').slice(-1)[0] + ' ' + n.set.replace(' of ', '/')); const before = (await state()).restEndsAt; await complete(undefined, 8); const after = (await state()).restEndsAt; seq2.push(after && after !== before ? 'rest' : '-'); }
+  ok('an uneven superset rests after a round only one exercise has left', JSON.stringify(seq2) === JSON.stringify(['Press Set 1/3', '-', 'Row Set 1/2', 'rest', 'Press Set 2/3', '-', 'Row Set 2/2', 'rest', 'Press Set 3/3', 'rest', 'Curl Set 1/1', 'rest']), JSON.stringify(seq2));
+  await open([ex('barbell-bench-press', [S(60)], { rest: 120 })], { restSeconds: 90 });
+  const shown = await page.textContent('#rest-clock');
+  await page.click('.focus-rest [data-action="rest-add"][data-seconds="15"]');
+  const added = await page.textContent('#rest-clock');
+  await page.click('.focus-rest [data-action="rest-toggle"]'); await page.waitForTimeout(100);
+  const secs = await page.evaluate(() => Math.round((JSON.parse(localStorage.getItem('setwise-personal-v1')).activeWorkout.restEndsAt - Date.now()) / 1000));
+  ok('the focused rest timer starts from the time it shows', shown === '02:00' && added === '02:15' && secs >= 132 && secs <= 135, `${shown} ${added} ${secs}s`);
 
   // Hold exercises log seconds.
   await open([ex('plank', [S(0)], { targetReps: 45 })]);
