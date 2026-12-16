@@ -252,3 +252,24 @@ h4.ex-history-title{margin:16px 0 8px;font-size:13px}
 @media(max-width:680px){.photo-form{grid-template-columns:1fr;padding:12px}.photo-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}.photo-compare{padding:0 12px}}
 /* Touch floor (phones): every control is at least 44 px tall, and text fields use 16 px so iOS Safari does not zoom in on focus. */
 @media(max-width:680px){.button,.button-small,.top-actions .button,.page-intro .button,.section-toolbar>.button,.filter-select{min-height:44px}.top-action-icon{width:44px;height:44px}.text-action{min-height:44px;padding:0 2px}.routine-start{width:44px;height:44px}.dock-link{min-height:48px;align-content:center}.set-done{width:44px;height:44px}.set-input{height:44px}.trainer-actions button{min-height:44px;padding:0 10px}.footer a{display:inline-flex;align-items:center;min-height:44px}.unit-toggle button{height:44px;min-width:44px;padding:0 12px}.ob-skip{min-height:44px;padding:0 8px}.howto-button,.exercise-card .howto-button,.trainer-exercise-head .howto-button{min-height:44px}.card-grid,.exercise-grid{grid-template-columns:minmax(0,1fr)}.panel-head{flex-wrap:wrap;gap:10px}.chart-select{height:44px;flex:1 1 100%;max-width:100%}.small-icon-button{width:44px;height:44px}.rest-controls button{min-width:44px;height:44px}.motion-toggle:after,.movement-guide-inline .motion-toggle:after{content:"";position:absolute;inset:-12px -4px -12px}input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important}input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]),select{min-height:44px}.routine-edit-row select,.routine-edit-row input{height:44px}}
+/* Focused workout view: one set at a time. */
+.train-view-toggle{width:max-content;margin:0 0 12px}.train-view-toggle button{height:36px;min-width:84px}
+.focus-card{padding:16px 18px 18px;margin-bottom:14px}.focus-card h2{margin:6px 0 2px;font:700 22px/1.2 Manrope,sans-serif;letter-spacing:-.6px}
+.focus-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--t22);font-size:12px}
+.focus-sub{margin:0 0 12px;color:var(--t22);font-size:13px}
+.focus-set{margin-top:14px;padding:14px;border:1px solid var(--b3);border-radius:12px;background:var(--s14)}
+.focus-set-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}.focus-set-label{font:700 20px Manrope,sans-serif}.focus-target{color:var(--t22);font-size:13px}
+.focus-last{margin:6px 0 12px;color:var(--t22);font-size:13px}
+.focus-inputs{display:grid;grid-template-columns:1fr 1fr;gap:10px}.focus-field{display:grid;gap:6px}.focus-field span{color:var(--t22);font-size:12px;font-weight:600}
+.focus-input{width:100%;height:60px;padding:0 12px;border:1px solid var(--b3);border-radius:10px;background:var(--s13);color:var(--t18);font:700 26px Manrope,sans-serif;text-align:center}
+.focus-complete-button{width:100%;min-height:56px;margin-top:12px;font-size:16px}
+.focus-next{margin:10px 0 0;color:var(--t22);font-size:13px;text-align:center}
+.focus-rest{display:grid;grid-template-columns:auto auto 1fr;align-items:center;gap:12px;margin-top:12px;padding:10px 12px;border:1px solid var(--b3);border-radius:12px}
+.focus-rest-label{color:var(--t22);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px}
+.focus-rest .rest-clock{width:auto;height:auto;margin:0;border:0;font-size:24px}.focus-rest .rest-clock.active{color:var(--t18)}.focus-rest .rest-controls{justify-content:flex-end;flex-wrap:wrap}
+.focus-sets{margin-top:12px}.focus-sets summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:13px;font-weight:600}
+.focus-sets ol{margin:0;padding:0;list-style:none}.focus-sets li{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:36px;border-top:1px solid var(--b3);font-size:13px}.focus-sets li.current{font-weight:700}.focus-sets li.done{color:var(--t22)}.focus-sets li svg{display:inline;width:14px;height:14px;vertical-align:-2px}
+.focus-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.focus-complete h2{margin:8px 0 4px}
+@media(max-width:680px){.train-view-toggle button{height:44px}.focus-card{padding:14px}.focus-rest{grid-template-columns:auto 1fr}.focus-rest .rest-controls{grid-column:1/-1;justify-content:stretch}.focus-rest .rest-controls button{flex:1}.focus-input{font-size:26px!important}}
+/* The workout banner stays dark in the light theme, so its small text keeps the dark theme's colour (WCAG AA). */
+:root[data-theme="light"] .active-banner small{color:#9baa9e}
