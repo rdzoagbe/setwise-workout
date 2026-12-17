@@ -19,6 +19,7 @@
     triceps: ["Keep your upper arms steady and shoulders relaxed.", "Straighten your elbows through a comfortable range.", "Return slowly without letting the weight pull you out of position."],
     lunge: ["Stand tall and take a stable step or split stance.", "Lower under control while keeping your front foot planted.", "Push through the whole front foot to return."],
     bridge: ["Set your upper back and feet firmly before moving.", "Lift your hips by squeezing your glutes; keep ribs down.", "Lower your hips under control and repeat."],
+    chop: ["Stand side-on to the cable with your feet about shoulder-width apart and brace.", "Rotate through your upper torso to pull the handle diagonally across your body; keep your hips steady.", "Return slowly along the same path and repeat on the other side."],
     core: ["Brace gently before you start the movement.", "Move through a controlled range without pulling on your neck.", "Return slowly and keep your lower back comfortable."],
     plank: ["Stack elbows under shoulders and set a straight body line.", "Brace your midsection and squeeze your glutes.", "Breathe steadily; stop when you can't keep your position."],
     mountain: ["Start in a strong plank with hands under shoulders.", "Bring one knee toward your chest while keeping hips steady.", "Alternate smoothly at a pace you can control."],
@@ -48,7 +49,8 @@
     if (/triceps|dip/.test(n)) return "triceps";
     if (/plank/.test(n)) return "plank";
     if (/mountain climber/.test(n)) return "mountain";
-    if (/wood chop|crunch|ab wheel/.test(n)) return "core";
+    if (/wood chop/.test(n)) return "chop";
+    if (/crunch|ab wheel/.test(n)) return "core";
     if (/calf/.test(n)) return "calf";
     if (/carry/.test(n)) return "carry";
     return "row";

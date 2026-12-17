@@ -7,6 +7,7 @@
 // Covers the things that are unrecoverable if they break: saved training data
 // surviving a bad payload, and the generated exercise guides actually loading.
 import pwpkg from 'playwright';
+import { readFileSync } from 'node:fs';
 const { chromium } = pwpkg;
 
 const BASE = 'http://localhost:8777';
@@ -48,8 +49,8 @@ const browser = await chromium.launch();
       sample: vals[0],
     };
   });
-  ok('49 guide records loaded', guides && guides.records === 49, guides ? `got ${guides.records}` : 'no global');
-  ok('94 guide images mapped', guides && guides.images === 94, guides ? `got ${guides.images}` : '');
+  ok('51 guide records loaded', guides && guides.records === 51, guides ? `got ${guides.records}` : 'no global');
+  ok('100 guide images mapped', guides && guides.images === 100, guides ? `got ${guides.images}` : '');
   ok('images are URLs, not base64', guides && !guides.anyBase64, guides ? guides.sample : '');
   await ctx.close();
 }
@@ -2600,6 +2601,98 @@ const contrastFailures = (page) => page.evaluate(() => {
   }
   ok('next-routine labels and the targets step fit 390 px, have 44 px controls and pass WCAG AA in both themes', fails.length === 0, fails.slice(0, 6).join(' | '));
   ok('plan tracking causes no page errors', errs.length === 0, errs.join(' | '));
+  await ctx.close();
+}
+
+// ---------- 40. Guide coverage inventory and the weekly review ----------
+{
+  const builtIns = [...readFileSync(new URL('../app.js', import.meta.url), 'utf8').matchAll(/\['([^']+)','[^']+','[^']+','(?:Compound|Isolation|Hold|Carry)','[^']* [^']*'\]/g)].map((m) => m[1]);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  await page.route('https://raw.githubusercontent.com/**', (r) => r.abort());
+  await page.goto(BASE + '/app.html'); await page.waitForTimeout(200);
+
+  // Guides.
+  const ids = await page.evaluate(() => Object.fromEntries(['dumbbell chest fly', 'one-arm dumbbell row', 'assisted pull-up', 'v-up', 'dumbbell step-up'].map((k) => [k, window.SetwiseBundledGuides.records[k]?.id])));
+  ok('dumbbell fly, one-arm dumbbell row and assisted pull-up use their own guides, not the machine fly, kettlebell row or plain pull-up', ids['dumbbell chest fly'] === 'db-fly' && ids['one-arm dumbbell row'] === 'single-arm-db-row' && ids['assisted pull-up'] === 'assisted-pull-ups', JSON.stringify(ids));
+  ok('V-Up and Dumbbell Step-Up now have offline guides', ids['v-up'] === 'v-ups' && ids['dumbbell step-up'] === 'step-ups', JSON.stringify(ids));
+  const uncovered = await page.evaluate((names) => names.filter((n) => !window.SetwiseBundledGuides.records[n.toLowerCase()]), builtIns);
+  ok('inventory: every one of the ' + builtIns.length + ' built-in exercises has an offline guide except Cable Wood Chop, which RepDB has no record for', builtIns.length === 52 && JSON.stringify(uncovered) === '["Cable Wood Chop"]', JSON.stringify(uncovered));
+  const g = (ex) => page.evaluate((ex) => window.SetwiseGuide.render(ex), ex);
+  const fly = await g({ id: 'dumbbell-chest-fly', name: 'Dumbbell Chest Fly', equipment: 'Dumbbell' });
+  ok('the dumbbell fly guide describes dumbbells on a bench', /Lie flat on a bench with dumbbells/.test(fly) && !/machine/i.test(fly));
+  const chop = await g({ id: 'cable-wood-chop', name: 'Cable Wood Chop', equipment: 'Cable' });
+  ok('Cable Wood Chop gets rotation cues, not crunch cues', /Rotate through your upper torso/.test(chop) && !/pulling on your neck/.test(chop));
+
+  // Weekly review. Dates relative to the current Monday-Sunday week.
+  const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+  const day = (weeksAgo, plus = 0) => { const d = new Date(mon); d.setDate(d.getDate() - 7 * weeksAgo + plus); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const W = (w, r, type = 'working') => ({ weight: w, reps: r, seconds: 0, rpe: null, type });
+  const X = (exerciseId, sets) => ({ exerciseId, targetSets: sets.length, targetReps: 8, rest: 90, sets });
+  const S = (id, date, exs) => ({ id, name: 'Session ' + id, date, startedAt: date + 'T09:00:00Z', endedAt: date + 'T10:00:00Z', duration: 60, notes: '', exercises: exs });
+  const log = [
+    S('a', day(2), [X('barbell-bench-press', [W(60, 8)]), X('assisted-pull-up', [W(20, 8)])]),
+    S('b', day(1), [X('barbell-bench-press', [W(62.5, 8)]), X('assisted-pull-up', [W(40, 8)])]),
+    S('c', day(0), [X('barbell-bench-press', [W(100, 8, 'warmup'), W(60, 5)]), X('assisted-pull-up', [W(10, 8)])]),
+    S('d', day(0), [X('barbell-back-squat', [W(100, 5)])]),
+  ];
+  const open = async (workouts, prefs = {}) => {
+    await page.evaluate(([w, p]) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: w, preferences: { unit: 'kg', onboardedAt: 'x', restSeconds: 90, weeklyTarget: 4, ...p } })), [workouts, prefs]);
+    await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(150);
+    await page.evaluate(() => document.querySelector('[data-view="progress"]').click()); await page.waitForTimeout(200);
+  };
+  const panel = () => page.evaluate(() => { const p = document.querySelector('#review-panel'); return p ? { week: p.querySelector('.review-week-name').textContent, tiles: [...p.querySelectorAll('.review-tile')].map((t) => t.innerText.replace(/\s+/g, ' ').trim()), records: [...p.querySelectorAll('.review-list li')].map((l) => l.innerText.replace(/\s+/g, ' ').trim()), empty: [...p.querySelectorAll('.review-empty')].map((e) => e.textContent), chips: [...p.querySelectorAll('.review-chips li')].map((c) => c.textContent), older: p.querySelector('[data-id="older"]').disabled, newer: p.querySelector('[data-id="newer"]').disabled } : null; });
+  const click = async (k) => { await page.click('#review-panel [data-action="review-week"][data-id="' + k + '"]'); await page.waitForTimeout(100); };
+
+  await open(log);
+  let r = await panel();
+  ok('the weekly review sits on Progress and starts on this week', r && r.week === 'This week so far' && r.newer === true && r.older === false, JSON.stringify(r));
+  ok('sessions are counted against the weekly target', r.tiles[0] === 'Sessions 2 / 4 2 sessions to weekly target', r.tiles[0]);
+  ok('time trained adds session durations', r.tiles[1] === 'Time trained 120 min ▲ +60 min (+100%) vs week before', r.tiles[1]);
+  ok('volume matches the dashboard and excludes assisted movements, with the change from last week', r.tiles[2] === 'Volume 1,600 kg ▲ +1,100 kg (+220%) vs week before', r.tiles[2]);
+  ok('working sets leave out warm-ups', r.tiles[3] === 'Working sets 3 sets ▲ +1 set (+50%) vs week before', r.tiles[3]);
+  ok('a first-ever log, a lighter set and a heavy warm-up are not called records', r.records.length === 0 && r.empty[0] === 'No new estimated-1RM records this week.', JSON.stringify(r));
+  ok('most trained muscles list working sets per muscle', JSON.stringify(r.chips) === JSON.stringify(['Back · 1 set', 'Chest · 1 set', 'Quads · 1 set']), JSON.stringify(r.chips));
+
+  await click('older');
+  r = await panel();
+  ok('Earlier shows last week, and Later is enabled again', r.week === 'Last week' && r.newer === false, JSON.stringify(r));
+  ok('a heavier estimated 1RM than anything before that week is a record, with before and after', JSON.stringify(r.records) === JSON.stringify(['Barbell Bench Press 62.5 kg × 8 · estimated 1RM 76 → 79.2 kg']), JSON.stringify(r.records));
+  ok('more assistance on an assisted pull-up is never a record', !r.records.some((x) => /Assisted/.test(x)));
+  ok('an equal week shows no change', r.tiles[1].includes('Same as the week before'), r.tiles[1]);
+  ok('a past week below target says how many short', r.tiles[0] === 'Sessions 1 / 4 3 sessions short of target', r.tiles[0]);
+  ok('keyboard focus stays on the week button', await page.evaluate(() => document.activeElement?.dataset.id === 'older'));
+  for (let i = 0; i < 14; i++) if (!(await panel()).older) await click('older');
+  r = await panel();
+  ok('the review goes back 12 weeks, then Earlier is disabled', r.week === '12 weeks ago' && r.older === true && r.empty.includes('No sessions logged this week.') && r.tiles[2].includes('No sessions the week before'), JSON.stringify(r));
+  ok('focus moves to the enabled button when Earlier is disabled', await page.evaluate(() => document.activeElement?.dataset.id === 'newer'));
+
+  await open(log, { weeklyTarget: 2, unit: 'lb' });
+  r = await panel();
+  ok('meeting the target says so', r.tiles[0] === 'Sessions 2 / 2 Weekly target met', r.tiles[0]);
+  ok('volume follows the lb setting', /^Volume 3,527 lb/.test(r.tiles[2]), r.tiles[2]);
+  await click('older');
+  ok('records follow the lb setting', (await panel()).records[0] === 'Barbell Bench Press 137.79 lb × 8 · estimated 1RM 167.6 → 174.5 lb', (await panel()).records[0]);
+
+  await open([]);
+  r = await panel();
+  ok('with no log, the review says so plainly', r.tiles[0] === 'Sessions 0 / 4 4 sessions to weekly target' && r.empty.join('|') === 'No sessions logged this week.|No working sets logged this week.', JSON.stringify(r));
+  await open([{ id: 'bw1', name: 'BW', date: day(1), startedAt: day(1) + 'T09:00:00Z', endedAt: day(1) + 'T09:20:00Z', duration: 20, notes: '', exercises: [X('push-up', [W(0, 12)])] }, { id: 'bw2', name: 'BW', date: day(0), startedAt: day(0) + 'T09:00:00Z', endedAt: day(0) + 'T09:20:00Z', duration: 20, notes: '', exercises: [X('push-up', [W(0, 15)])] }]);
+  ok('bodyweight-only weeks say there was no volume, not that there were no sessions', (await panel()).tiles[2] === 'Volume 0 kg Also none the week before', (await panel()).tiles[2]);
+  ok('the review says it is a summary of your own log', /A summary of your own log on this device/.test(await page.textContent('#review-panel')));
+
+  const fails = [];
+  for (const theme of ['dark', 'light']) {
+    await open(log, { theme }); await click('older');
+    const m = await page.evaluate(() => ({ ov: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('#review-panel button')].filter((b) => { const x = b.getBoundingClientRect(); return x.height < 43.5 || x.width < 43.5; }).length, clip: [...document.querySelectorAll('#review-panel .review-tile, #review-panel .review-item')].filter((e) => e.scrollWidth > e.clientWidth + 1).length }));
+    if (m.ov > 0) fails.push(theme + ' overflow ' + m.ov);
+    if (m.small) fails.push(theme + ' small buttons ' + m.small);
+    if (m.clip) fails.push(theme + ' clipped ' + m.clip);
+    (await contrastFailures(page)).forEach((f) => fails.push(theme + ' contrast ' + f));
+  }
+  ok('the weekly review fits 390 px, has 44 px buttons and passes WCAG AA in both themes', fails.length === 0, fails.slice(0, 6).join(' | '));
+  ok('guides and the weekly review cause no page errors', errs.length === 0, errs.join(' | '));
   await ctx.close();
 }
 
