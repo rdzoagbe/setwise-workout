@@ -32,8 +32,8 @@ const OUT_JS = "bundled-guides.js";
 // Guard rails. A silent upstream change must fail the build, not ship an empty
 // guide file that nobody notices until a user opens an exercise offline.
 const MIN_RECORDS = 45;
-// Only fields present on all 49 selected records. Verified against upstream:
-// `equipment` (44/49) and `secondary_muscles` (47/49) are legitimately absent on
+// Only fields present on all 51 selected records. Verified against upstream:
+// `equipment` (44/51) and `secondary_muscles` (49/51) are legitimately absent on
 // some bodyweight and single-muscle movements, so they must NOT be required.
 const REQUIRED_FIELDS = [
   "id", "name_en", "body_part", "primary_muscles", "instructions_en", "images",

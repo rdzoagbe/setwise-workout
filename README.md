@@ -30,7 +30,7 @@ Open `phone-preview.html` to see the live app inside an approximate Galaxy-sized
 
 ## Install on a phone
 
-The manifest includes app icons and standalone display settings. After the first HTTPS visit, the service worker caches Setwise's app shell and bundled assets so the logger can reopen offline. Workout records stay local to that browser/device; export a backup before moving to another phone. Bundled guides for 49 of the 52 built-in exercises work offline once `tools/build-guides.mjs` has run. Additional RepDB catalog illustrations need an internet connection.
+The manifest includes app icons and standalone display settings. After the first HTTPS visit, the service worker caches Setwise's app shell and bundled assets so the logger can reopen offline. Workout records stay local to that browser/device; export a backup before moving to another phone. Bundled guides for 51 of the 52 built-in exercises work offline once `tools/build-guides.mjs` has run. Additional RepDB catalog illustrations need an internet connection.
 
 ## Publish with GitHub Pages
 
@@ -48,7 +48,7 @@ Anyone can see the source code in a public repository. Your personal training da
 
 ## What is included
 
-- 52 built-in exercises available offline, 49 of which have bundled illustrated guides, plus a searchable illustrated RepDB strength catalog when online
+- 52 built-in exercises available offline, 51 of which have bundled illustrated guides, plus a searchable illustrated RepDB strength catalog when online
 - Build editable 2-, 3-, or 4-day routine templates by goal, experience, and equipment
 - Every exercise preview uses one square frame, one Play/Pause control and one pair of labels (`VIDEO` / `ILLUSTRATION`), so a workout list looks uniform and a guide never jumps as it loads. Video clips autoplay unless you prefer reduced motion, in which case they start paused. The wording under a preview always describes what is actually shown, including when a female demonstration is not available and the male one or an illustration is used instead.
 - Active-workout cards play matching Vital Animations MP4 demos with form cues. Settings lets you choose the demo character, but female demonstrations are not included yet: in female mode each movement shows the male clip or the illustrated guide and says which.
@@ -60,6 +60,7 @@ Anyone can see the source code in a public repository. Your personal training da
 - Reorder exercises during a workout (↑ / ↓) and pair them into supersets (A1, A2 ...): within a superset the rest timer starts only after the last exercise of the group. Saving the workout as a routine keeps the order and the supersets
 - Plate loader on barbell exercises: shows the plates per side for the next set (or the set being edited), with the closest loadable weight when the exact load can't be made. Bar weight is set in Settings (kg 20/15/10, lb 45/35/25/15)
 - Swap an exercise mid-workout for another one that trains the same muscle group (home-friendly equipment first for home setups, the same equipment first in a gym). Planned sets, reps and rest are kept; logged values on that card are cleared, with a warning
+- Weekly review on Progress: any of the last 12 Monday–Sunday weeks, with sessions against your weekly target, time trained, volume and working sets compared with the week before, new estimated-1RM records (compared with everything logged before that week; assisted movements and warm-ups excluded) and the most trained muscles. A summary of your own log, not advice
 - Muscle volume on Progress: completed working sets per muscle group for this week or last week (warm-ups not counted), a simple front/back body map, and a 4-week trend per muscle. The workout summary lists the muscles worked. Counts only, no targets
 - A rest timer that keeps correct time when the phone is locked or the page reloads, vibrates when rest ends (Android) and can play a short tone; the screen stays on during a workout where the browser supports it (both are in Settings)
 - A workout summary when you finish, with duration, working sets, volume and any new personal records, and a "next: try …" suggestion when you hit every target last time
@@ -84,7 +85,7 @@ Three female sample clips that were previously bundled have been removed. Their 
 
 ## RepDB illustration credits
 
-[Exercise data by RepDB (repdb.co)](https://repdb.co) is used in-app under its [free-tier license](https://github.com/RepDB/exercise-dataset/blob/main/LICENSE-DATA.md). The free catalog provides start/peak illustrations rather than motion clips; Setwise crossfades matching pairs to create a simple looping pose preview. Guides for 49 of the 52 built-in exercises are bundled into the deployed app by `tools/build-guides.mjs`; additional catalog illustrations need internet.
+[Exercise data by RepDB (repdb.co)](https://repdb.co) is used in-app under its [free-tier license](https://github.com/RepDB/exercise-dataset/blob/main/LICENSE-DATA.md). The free catalog provides start/peak illustrations rather than motion clips; Setwise crossfades matching pairs to create a simple looping pose preview. Guides for 51 of the 52 built-in exercises are bundled into the deployed app by `tools/build-guides.mjs`; additional catalog illustrations need internet.
 
 
 Setwise is an independent project inspired by common workout-tracker workflows. It is not affiliated with Lyfta or any other fitness service.
