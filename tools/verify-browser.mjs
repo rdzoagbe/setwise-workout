@@ -2199,7 +2199,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   ok('the reps field starts at the target, so it is visible before you log it', await page.inputValue('.focus-input[data-set-field="reps"]') === '8');
   await complete(40, 10);
   let a = await state();
-  ok('Complete set saves the typed load and reps and marks the set done', JSON.stringify((({ loadEdited, ...x }) => x)(a.exercises[0].sets[0])) === JSON.stringify({ weight: 40, reps: 10, seconds: 0, rpe: '', done: true, type: 'warmup' }), JSON.stringify(a.exercises[0].sets[0]));
+  ok('Complete set saves the typed load and reps and marks the set done', JSON.stringify((({ loadEdited, doneAt, ...x }) => x)(a.exercises[0].sets[0])) === JSON.stringify({ weight: 40, reps: 10, seconds: 0, rpe: '', done: true, type: 'warmup' }), JSON.stringify(a.exercises[0].sets[0]));
   ok('Complete set starts the rest timer', !!a.restEndsAt && await page.textContent('[data-action="rest-toggle"]') === 'Pause');
   ok('the next set is shown after completing one', JSON.stringify(await now()) === '{"name":"Barbell Bench Press","set":"Set 1 of 2"}', JSON.stringify(await now()));
   ok('a warm-up load is not carried into the first working set', await page.inputValue('.focus-input[data-set-field="weight"]') === '');
@@ -2374,6 +2374,29 @@ const contrastFailures = (page) => page.evaluate(() => {
   await click('[data-action="focus-complete"]'); await click('[data-action="focus-complete"]');
   await click('.focus-card.focus-complete [data-action="focus-undo"]');
   ok('Undo also works from the all-done card', await now() === 'Barbell Bench Press / Set 2 of 2', await now());
+
+  // Codex review: Undo follows the order sets were ticked in, not the plan order.
+  await open([ex('barbell-bench-press', [S(60, 'working', 8), S(60, 'working', 8), S(60, 'working', 8)])], { trainView: 'list' });
+  await page.click('.set-done >> nth=0'); await page.waitForTimeout(120);
+  await page.click('.set-done >> nth=2'); await page.waitForTimeout(120);
+  await page.click('[data-action="train-view"][data-mode="focus"]'); await page.waitForTimeout(150);
+  await click('[data-action="focus-undo"]');
+  st = (await state()).activeWorkout.exercises[0].sets;
+  ok('Undo reopens the set ticked last (set 3), not the first in the plan', st[0].done === true && st[2].done === false, st.map((x) => x.done).join(','));
+  // Undo after Skip exercise brings the whole movement back.
+  await open([ex('barbell-bench-press', [S(60), S(60), S(60)]), ex('barbell-row', [S(50)])]);
+  await click('[data-action="focus-skip-ex"]');
+  await click('[data-action="focus-undo"]');
+  st = (await state()).activeWorkout.exercises[0].sets;
+  ok('Undo after Skip exercise brings back every set it skipped', st.every((x) => !x.done && !x.skipped) && await now() === 'Barbell Bench Press / Set 1 of 3', await now());
+  // Codex review: a skipped superset partner no longer suppresses rest.
+  await open([ex('barbell-bench-press', [S(60), S(60), S(60)], { superset: 'A' }), ex('barbell-row', [S(50), S(50), S(50)], { superset: 'A' })]);
+  await click('[data-action="focus-complete"]');
+  ok('in a superset, completing A goes straight to B with no rest', await now() === 'Barbell Row / Set 1 of 3' && !(await state()).activeWorkout.restEndsAt, await now());
+  await click('[data-action="focus-skip-ex"]');
+  ok('skipping B in a superset moves on to A\'s next set', await now() === 'Barbell Bench Press / Set 2 of 3', await now());
+  await click('[data-action="focus-complete"]');
+  ok('with B skipped, completing A starts the rest timer', !!(await state()).activeWorkout.restEndsAt && await page.textContent('[data-action="rest-toggle"]') === 'Pause');
 
   // Overview: last time beside each set, skipped sets marked.
   const hist = [H('barbell-bench-press', [W(20, 10, 'warmup'), W(60, 8), W(62.5, 6)])];
