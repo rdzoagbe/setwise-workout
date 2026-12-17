@@ -288,3 +288,19 @@ h4.ex-history-title{margin:16px 0 8px;font-size:13px}
 .set-done.skipped{color:var(--t22);font-weight:700}
 @media(max-width:680px){.focus-inputs{grid-template-columns:minmax(0,1fr)}.focus-tools button{flex:1 1 auto}}
 .settings-row [data-pref-step]{flex:none;min-width:96px}
+/* R2 plan tracking and today's targets */
+.next-tag{margin:0 0 0 6px;vertical-align:1px}
+.next-note{display:block;margin-top:6px;font-size:13px}
+.routine-last{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}.routine-last .next-tag{margin:0}.routine-last small{color:var(--t55);font-size:12px}
+.targets-intro{margin:0 0 14px;color:var(--t22);font-size:13px;line-height:1.55}
+.targets-form{display:grid;gap:12px}
+.target-row{margin:0;padding:12px 14px;border:1px solid var(--b3);border-radius:12px;min-width:0}
+.target-row legend{padding:0 4px;font-weight:700;font-size:15px}
+.target-last{margin:2px 0 10px;color:var(--t22);font-size:12px;line-height:1.5}
+.target-options{display:grid;gap:8px}
+.target-option{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 10px;border:1px solid var(--b3);border-radius:10px;cursor:pointer;font-size:14px}
+.target-option input[type="radio"]{width:20px;height:20px;flex:none;margin:0;accent-color:currentColor}
+.target-option:has(input[type="radio"]:checked){border-color:currentColor}
+.target-edit{width:96px;min-height:44px;padding:0 10px;border:1px solid var(--b3);border-radius:8px;background:var(--s13);color:var(--t18);font-size:16px;text-align:center}
+.target-edit-option span:first-of-type{flex:1}.target-unit{color:var(--t22);font-size:13px}
+@media(max-width:680px){.modal-close{min-width:44px;min-height:44px}}

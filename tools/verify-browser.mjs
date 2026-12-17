@@ -2459,6 +2459,150 @@ const contrastFailures = (page) => page.evaluate(() => {
   await ctx.close();
 }
 
+// ---------- 39. Plan tracking (next routine) and today's targets ----------
+{
+  const E = (exerciseId, sets = 3, reps = 8) => ({ exerciseId, sets, reps, rest: 90 });
+  const R = (id, name, exs, extra = {}) => ({ id, name, focus: 'Full body', notes: '', exercises: exs, ...extra });
+  const W = (w, r) => ({ weight: w, reps: r, seconds: 0, rpe: null, type: 'working' });
+  const S = (id, routine, date, exs) => ({ id, ...(routine.id ? { routineId: routine.id } : {}), name: routine.name, date, startedAt: date + 'T09:00:00Z', endedAt: date + 'T10:00:00Z', duration: 60, notes: '', exercises: exs });
+  const X = (exerciseId, sets, targetReps = 8) => ({ exerciseId, targetSets: sets.length, targetReps, rest: 90, sets });
+  const plan = (pid, pre = 'Build muscle') => [1, 2, 3].map((d) => R(pid + d, pre + ' · Full Body ' + 'ABC'[d - 1], [E('barbell-row')], { ...(pid === 'old' ? {} : { planId: pid }), days: 'Day ' + d + ' of 3' }));
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  const open = async (routines, workouts = [], prefs = {}) => {
+    await page.goto(BASE + '/app.html');
+    await page.evaluate(([r, w, p]) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: r, customExercises: [], measurements: [], workouts: w, preferences: { unit: 'kg', onboardedAt: 'x', restSeconds: 90, ...p } })), [routines, workouts, prefs]);
+    await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(200);
+  };
+  const db = () => page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')));
+  const hero = () => page.evaluate(() => document.querySelector('.hero-card h2').textContent);
+  const go = async (v) => { await page.evaluate((v) => document.querySelector('[data-view="' + v + '"]').click(), v); await page.waitForTimeout(200); };
+  const startHero = async () => { await page.evaluate(() => document.querySelector('.hero-card [data-action="start-routine"]').click()); await page.waitForTimeout(250); };
+
+  // Which routine is next.
+  const p = plan('p1');
+  await open(p);
+  ok('with no sessions yet, the first routine is next', await hero() === 'Ready for Build muscle · Full Body A?', await hero());
+  await open(p, [S('w1', p[0], '2026-12-14', [X('barbell-row', [W(50, 6)])])]);
+  ok('after Day 1, Home offers Day 2 of the plan', await hero() === 'Ready for Build muscle · Full Body B?' && /Next in your plan, after Build muscle · Full Body A on/.test(await page.textContent('.hero-card')), await hero());
+  await open(p, [S('w1', p[0], '2026-12-10', [X('barbell-row', [W(50, 6)])]), S('w3', p[2], '2026-12-14', [X('barbell-row', [W(50, 6)])])]);
+  ok('after the last day, the plan wraps back to Day 1', await hero() === 'Ready for Build muscle · Full Body A?', await hero());
+  const mixed = [p[0], R('c1', 'My arms day', [E('dumbbell-biceps-curl')]), p[1], p[2]];
+  await open(mixed, [S('w1', p[0], '2026-12-14', [X('barbell-row', [W(50, 6)])])]);
+  ok('a routine outside the plan does not interrupt the plan order', await hero() === 'Ready for Build muscle · Full Body B?', await hero());
+  const old = plan('old');
+  await open(old, [S('w1', { name: old[1].name }, '2026-12-14', [X('barbell-row', [W(50, 6)])])]);
+  ok('older sessions without a routine link are matched by name, and older plans by their day naming', await hero() === 'Ready for Build muscle · Full Body C?', await hero());
+  const loose = [R('a', 'Push', [E('barbell-bench-press')]), R('b', 'Pull', [E('barbell-row')])];
+  await open(loose, [S('w1', loose[1], '2026-12-14', [X('barbell-row', [W(50, 6)])])]);
+  ok('routines that are not a plan follow the list order and wrap', await hero() === 'Ready for Push?', await hero());
+
+  // Next shown on Train and Routines.
+  await open(p, [S('w1', p[0], '2026-12-14', [X('barbell-row', [W(50, 6)])])]);
+  await go('routines');
+  const cards = await page.evaluate(() => [...document.querySelectorAll('.routine-card')].map((c) => c.querySelector('h3').textContent + ' | ' + c.querySelector('.routine-last').textContent));
+  ok('Routines marks the next one and shows when each was last done', cards[0] === 'Build muscle · Full Body A | Last done Dec 14' && cards[1] === 'Build muscle · Full Body B | Next upNot done yet' && cards[2] === 'Build muscle · Full Body C | Not done yet', JSON.stringify(cards));
+  await go('train');
+  ok('Train marks the next routine', await page.evaluate(() => [...document.querySelectorAll('.routine-quick')].filter((q) => q.querySelector('.next-tag')).map((q) => q.querySelector('strong').textContent.replace('Next', '').trim()).join()) === 'Build muscle · Full Body B');
+
+  // Starting and finishing a routine moves the plan on.
+  await go('overview');
+  await startHero();
+  ok('a routine with no targets met starts straight away', !(await page.$('#targets-form')) && (await db()).activeWorkout?.routineId === 'p12');
+  await page.fill('#focus-amount', '6'); await page.click('[data-action="focus-complete"]'); await page.waitForTimeout(150);
+  await page.click('[data-action="finish-workout"]'); await page.click('[data-action="confirm-finish"]'); await page.waitForTimeout(300);
+  let d = await db();
+  ok('the saved session keeps its routine link', d.workouts.find((w) => w.routineId === 'p12') !== undefined);
+  await page.evaluate(() => document.querySelector('.modal-close')?.click()); await go('overview');
+  ok('after finishing Day 2, Home offers Day 3', await hero() === 'Ready for Build muscle · Full Body C?', await hero());
+  const saved = d.workouts.find((w) => w.routineId === 'p12');
+  await page.evaluate((id) => { const b = document.createElement('button'); b.dataset.action = 'edit-session'; b.dataset.id = id; document.body.appendChild(b); b.click(); }, saved.id); await page.waitForTimeout(200);
+  ok('editing a saved session keeps its routine link', (await db()).activeWorkout?.routineId === 'p12');
+
+  // Today's targets.
+  const day = R('t1', 'Upper', [E('barbell-bench-press'), E('assisted-pull-up'), E('push-up', 3, 10), E('barbell-row')]);
+  const last = S('h1', day, '2026-12-14', [X('barbell-bench-press', [W(60, 8), W(60, 8), W(60, 9)]), X('assisted-pull-up', [W(30, 8), W(30, 8), W(30, 8)]), X('push-up', [W(0, 10), W(0, 12), W(0, 10)], 10), X('barbell-row', [W(50, 8), W(50, 7), W(50, 8)])]);
+  await open([day], [last]);
+  await startHero();
+  const rows = await page.evaluate(() => [...document.querySelectorAll('.target-row')].map((r) => r.querySelector('legend').textContent + ' | ' + [...r.querySelectorAll('.target-option > span:first-of-type')].map((x) => x.textContent).join(' / ')));
+  ok('Today\'s targets lists only movements where every target was reached', rows.length === 3 && !rows.some((r) => /Barbell Row/.test(r)), JSON.stringify(rows));
+  ok('the bench offers +2.5 kg, keep 60 kg, or edit', rows[0] === 'Barbell Bench Press | Accept 62.5 kg / Keep current 60 kg / Edit', rows[0]);
+  ok('assisted pull-ups offer less assistance', rows[1] === 'Assisted Pull-Up | Accept 27.5 kg assistance / Keep current 30 kg assistance / Edit', rows[1]);
+  ok('push-ups (no load) offer one more rep', rows[2] === 'Push-Up | Accept 11 reps per set / Keep current 10 reps per set / Edit', rows[2]);
+  ok('Accept is chosen by default and the note says these are suggestions', await page.evaluate(() => [...document.querySelectorAll('.target-row')].every((r) => r.querySelector('input[value="accept"]').checked)) && /suggestions from your own log, not advice/.test(await page.textContent('.targets-intro')));
+  ok('no workout starts until you choose', !(await db()).activeWorkout);
+  await page.click('.modal [data-action="close-modal"]'); await page.waitForTimeout(150);
+  ok('Cancel starts nothing', !(await db()).activeWorkout && !(await page.$('#targets-form')));
+  await startHero();
+  await page.check('.target-row[data-ti="1"] input[value="keep"]');
+  await page.fill('.target-row[data-ti="2"] .target-edit', '12');
+  ok('typing in Edit selects Edit', await page.isChecked('.target-row[data-ti="2"] input[value="edit"]'));
+  await page.click('[data-action="targets-start"]'); await page.waitForTimeout(250);
+  let a = (await db()).activeWorkout;
+  ok('Accept sets the new load on every working set', a.exercises[0].sets.map((s) => s.weight).join() === '62.5,62.5,62.5', a.exercises[0].sets.map((s) => s.weight).join());
+  ok('Keep current leaves last time\'s loads', a.exercises[1].sets.map((s) => s.weight).join() === '30,30,30');
+  ok('Edit on a no-load movement sets the reps target', a.exercises[2].targetReps === 12 && a.exercises[2].sets.every((s) => s.weight === 0));
+  ok('a movement with no suggestion is untouched', a.exercises[3].sets.map((s) => s.weight).join() === '50,50,50' && a.exercises[3].targetReps === 8);
+  ok('the workout opens on the accepted load', await page.inputValue('#focus-load') === '62.5');
+
+  await open([day], [last], { unit: 'lb' });
+  await startHero();
+  await page.fill('.target-row[data-ti="0"] .target-edit', '140');
+  await page.check('.target-row[data-ti="1"] input[value="accept"]');
+  await page.click('[data-action="targets-start"]'); await page.waitForTimeout(250);
+  a = (await db()).activeWorkout;
+  ok('in pounds, an edited load is stored in kg', Math.abs(a.exercises[0].sets[0].weight - 140 / 2.20462) < 0.01, String(a.exercises[0].sets[0].weight));
+  await open([day], [last], { stepKg: 1.25 });
+  await startHero();
+  ok('the suggestion follows the Load step setting', /Accept 61.25 kg/.test(await page.textContent('.target-row[data-ti="0"]')));
+  await page.fill('.target-row[data-ti="0"] .target-edit', '');
+  await page.click('[data-action="targets-start"]'); await page.waitForTimeout(200);
+  ok('an empty Edit is refused with a message', !(await db()).activeWorkout && /Enter a target for Barbell Bench Press/.test(await page.textContent('#toast-root')));
+  const lowAssist = S('h2', day, '2026-12-14', [X('assisted-pull-up', [W(2.5, 8), W(2.5, 8), W(2.5, 8)])]);
+  await open([R('t2', 'Pull', [E('assisted-pull-up')])], [{ ...lowAssist, routineId: 't2', name: 'Pull' }]);
+  await startHero();
+  ok('at the smallest assistance, the suggestion is no assistance', /Accept No assistance/.test(await page.textContent('.target-row')));
+  await page.click('[data-action="targets-start"]'); await page.waitForTimeout(250);
+  ok('accepting no assistance sets the assistance to 0', (await db()).activeWorkout.exercises[0].sets.every((s) => s.weight === 0));
+
+  // Codex review: Keep current on a reps target keeps the number it shows.
+  const pu = R('t3', 'Calisthenics', [E('push-up', 3, 10)]);
+  await open([pu], [S('h3', pu, '2026-12-14', [X('push-up', [W(0, 11), W(0, 11), W(0, 12)], 11)])]);
+  await startHero();
+  ok('Keep current shows last session\'s rep target', /Keep current 11 reps per set/.test(await page.textContent('.target-row')));
+  await page.check('.target-row input[value="keep"]');
+  await page.click('[data-action="targets-start"]'); await page.waitForTimeout(250);
+  ok('Keep current starts with that rep target, not the routine\'s original', (await db()).activeWorkout.exercises[0].targetReps === 11, String((await db()).activeWorkout.exercises[0].targetReps));
+  // Codex review: a plan id is authoritative, even with one day left.
+  const twin = [R('q2', 'Build muscle · Full Body B', [E('barbell-row')], { planId: 'q', days: 'Day 2 of 3' }), ...plan('z')];
+  await open(twin, [S('w1', twin[0], '2026-12-14', [X('barbell-row', [W(50, 6)])])]);
+  ok('a plan with one day left does not borrow days from another plan with the same name', await hero() === 'Ready for Build muscle · Full Body B?' && await page.evaluate(() => document.querySelector('.hero-card [data-action="start-routine"]').dataset.id) === 'q2');
+  // Codex review: a session linked to a deleted routine is not credited to a new routine with the same name.
+  const fresh = plan('n1');
+  await open(fresh, [{ ...S('w1', fresh[0], '2026-12-14', [X('barbell-row', [W(50, 6)])]), routineId: 'deleted-a' }]);
+  await go('routines');
+  ok('a session from a deleted routine does not count for a new routine with the same name', (await page.textContent('.routine-card .routine-last')).includes('Not done yet'));
+  await go('overview');
+  ok('so the new plan still starts at Day 1', await hero() === 'Ready for Build muscle · Full Body A?', await hero());
+
+  // Fit, size and contrast on a phone in both themes.
+  const fails = [];
+  for (const theme of ['dark', 'light']) {
+    await open([day], [last], { theme });
+    await startHero();
+    const r = await page.evaluate(() => ({ ov: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('.modal button, .modal input, .target-option')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.height < 43.5 || (b.width < 43.5 && e.type !== 'radio')) && !e.matches('[type="radio"]'); }).map((e) => e.className || e.tagName) }));
+    if (r.ov > 0) fails.push(theme + ' overflow ' + r.ov);
+    r.small.forEach((x) => fails.push(theme + ' small ' + x));
+    (await contrastFailures(page)).forEach((f) => fails.push(theme + ' targets contrast ' + f));
+    await page.click('.modal [data-action="close-modal"]'); await go('routines');
+    (await contrastFailures(page)).forEach((f) => fails.push(theme + ' routines contrast ' + f));
+  }
+  ok('next-routine labels and the targets step fit 390 px, have 44 px controls and pass WCAG AA in both themes', fails.length === 0, fails.slice(0, 6).join(' | '));
+  ok('plan tracking causes no page errors', errs.length === 0, errs.join(' | '));
+  await ctx.close();
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);
