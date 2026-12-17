@@ -2836,6 +2836,9 @@ const contrastFailures = (page) => page.evaluate(() => {
   ok('Settings shows the last backup date', /Last backup: [A-Z][a-z]{2} \d{1,2}, \d{4}\./.test(await page.textContent('#app-content')));
   await setDb(base({ workouts: three, preferences: { onboardedAt: 'x', lastBackupAt: ago(25) } }));
   ok('25 days after a backup, with newer workouts, Home reminds again', /2 workouts since your last backup on/.test(await card()), await card());
+  // Codex review: the 3-workout threshold applies only before the first backup.
+  await setDb(base({ workouts: three.slice(1, 3), preferences: { onboardedAt: 'x', lastBackupAt: ago(25) } }));
+  ok('after an early backup, the 14-day reminder still comes with fewer than 3 workouts', /2 workouts since your last backup on/.test(await card()), await card());
   await setDb(base({ workouts: three, preferences: { onboardedAt: 'x', lastBackupAt: ago(10) } }));
   ok('10 days after a backup there is no reminder yet', await card() === '');
   await setDb(base({ workouts: three, preferences: { onboardedAt: 'x', lastBackupAt: ago(2) } }));
