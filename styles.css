@@ -273,3 +273,18 @@ h4.ex-history-title{margin:16px 0 8px;font-size:13px}
 @media(max-width:680px){.train-view-toggle button{height:44px}.focus-card{padding:14px}.focus-rest{grid-template-columns:auto 1fr}.focus-rest .rest-controls{grid-column:1/-1;justify-content:stretch}.focus-rest .rest-controls button{flex:1}.focus-input{font-size:26px!important}}
 /* The workout banner stays dark in the light theme, so its small text keeps the dark theme's colour (WCAG AA). */
 :root[data-theme="light"] .active-banner small{color:#9baa9e}
+/* R1c faster logging: steppers, copy load, skip / undo, last-time values */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.focus-field label{color:var(--t22);font-size:12px;font-weight:600}
+.focus-stepper{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;align-items:stretch}
+.step-button{min-width:44px;min-height:44px;border:1px solid var(--b3);border-radius:10px;background:var(--s13);color:var(--t18);font:700 22px/1 Manrope,sans-serif;cursor:pointer}
+.step-button:active{transform:scale(.96)}
+.focus-hint{margin:8px 0 0;color:var(--t22);font-size:12px}
+.focus-copy{display:block;margin:8px auto 0;min-height:44px;font-size:13px}
+.focus-tools{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:10px}
+.focus-tools button{min-height:44px;padding:0 14px;border:1px solid var(--b3);border-radius:10px;background:transparent;color:var(--t18);font-size:13px;font-weight:600;cursor:pointer}
+.set-prev{display:block;margin-top:3px;color:var(--t22);font-size:12px;line-height:1.2;overflow-wrap:anywhere}
+.set-table tr.skipped .set-input{opacity:.55}
+.set-done.skipped{color:var(--t22);font-weight:700}
+@media(max-width:680px){.focus-inputs{grid-template-columns:minmax(0,1fr)}.focus-tools button{flex:1 1 auto}}
+.settings-row [data-pref-step]{flex:none;min-width:96px}
