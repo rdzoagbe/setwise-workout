@@ -1,9 +1,9 @@
-const CACHE = "setwise-shell-v41";
+const CACHE = "setwise-shell-v42";
 
 // Required shell. cache.addAll() is atomic: if any one of these fails, install
 // rejects and the app gets NO offline support at all. Keep this list to files
 // that are committed to the repository and therefore always present.
-const REQUIRED = ["./app.html", "./styles.css", "./exercise-guide.js", "./app.js", "./manifest.webmanifest",
+const REQUIRED = ["./app.html", "./styles.css", "./exercise-guide.js", "./i18n-fr.js", "./i18n.js", "./app.js", "./manifest.webmanifest",
   "./assets/fonts/dm-sans-var.woff2", "./assets/fonts/manrope-var.woff2", "./assets/fonts/dm-mono-400.woff2", "./assets/fonts/dm-mono-500.woff2"];
 
 // Optional extras. These are either generated at build time (bundled-guides.js)

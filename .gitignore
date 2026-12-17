@@ -8,3 +8,4 @@ __pycache__/
 # dataset as a dataset repository. See THIRD_PARTY_NOTICES.md.
 bundled-guides.js
 assets/guides/
+tools/i18n-seen.json

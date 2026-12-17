@@ -3170,6 +3170,139 @@ const contrastFailures = (page) => page.evaluate(() => {
   await ctx.close();
 }
 
+// ---------- 44. French interface: language choice, translation coverage, dates, fit ----------
+{
+  const W = (w, r, type = 'working') => ({ weight: w, reps: r, seconds: 0, rpe: null, type });
+  const t = new Date(); const ds = (n) => { const d = new Date(t); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const workout = { id: 'f1', name: 'Upper', date: ds(1), startedAt: ds(1) + 'T09:00:00Z', endedAt: ds(1) + 'T10:00:00Z', duration: 60, notes: '', exercises: [{ exerciseId: 'barbell-bench-press', targetSets: 3, targetReps: 8, rest: 90, sets: [W(40, 8, 'warmup'), W(1350, 8), W(80, 8)] }, { exerciseId: 'barbell-row', targetSets: 1, targetReps: 8, rest: 90, sets: [W(60, 8)] }] };
+  const routine = { id: 'r1', name: 'Upper', focus: 'Upper body', notes: '', exercises: [{ exerciseId: 'barbell-row', sets: 3, reps: 8, rest: 90 }] };
+  const base = (prefs = {}) => ({ version: 1, routines: [routine], customExercises: [], measurements: [{ id: 'm1', date: ds(2), weight: 80, waist: 85 }], workouts: [workout], nutrition: [{ id: 'k1', date: ds(0), label: 'Lunch', calories: 1350, protein: 40, carbs: 100, fat: 20, water: 500 }], preferences: { unit: 'kg', onboardedAt: 'x', weeklyTarget: 3, lastBackupAt: new Date().toISOString(), kcalTarget: 2000, ...prefs } });
+  const VIEWS = ['overview', 'train', 'routines', 'progress', 'exercises', 'body', 'nutrition', 'tools', 'settings'];
+  const open = async (locale) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale });
+    const page = await ctx.newPage();
+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    const outside = []; page.on('request', (r) => { if (!r.url().startsWith(BASE) && !r.url().startsWith('https://raw.githubusercontent.com/RepDB/')) outside.push(r.url()); });
+    const dialogs = []; page.on('dialog', (d) => { dialogs.push(d.message()); d.accept(); });
+    await page.route('https://raw.githubusercontent.com/**', (r) => r.abort());
+    await page.goto(BASE + '/app.html');
+    const setDb = async (data) => { await page.evaluate((d) => localStorage.setItem('setwise-personal-v1', JSON.stringify(d)), data); await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(200); };
+    const go = async (v) => { await page.evaluate((v) => document.querySelector('[data-view="' + v + '"]').click(), v); await page.waitForTimeout(250); };
+    return { ctx, page, errs, outside, dialogs, setDb, go };
+  };
+  // Every visible text node and labelled attribute that is still an English string with a French entry.
+  const untranslated = (page) => page.evaluate(() => {
+    const FR = window.SetwiseFR.exact, I = window.SetwiseI18n, out = [];
+    const check = (s, where) => { const c = (s || '').trim(); if (!c) return; const k = I.key(c).key; if (Object.prototype.hasOwnProperty.call(FR, k) && FR[k] !== k) out.push(where + ':' + c); };
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (n.nodeType === 3) { const p = n.parentNode; if (!p || ['SCRIPT', 'STYLE', 'TEXTAREA'].includes(p.nodeName) || p.closest('[data-i18n-skip]')) continue; check(n.data, 'text'); }
+      else if (!n.closest('[data-i18n-skip]')) for (const a of ['aria-label', 'placeholder', 'title', 'alt']) check(n.getAttribute(a), a);
+    }
+    return out;
+  });
+
+  // The browser language decides when nothing is saved; a saved choice wins.
+  let A = await open('fr-FR');
+  await A.setDb(base());
+  let st = await A.page.evaluate(() => ({ lang: document.documentElement.lang, i: window.SetwiseI18n.lang, h1: document.querySelector('h1')?.textContent, nav: [...document.querySelectorAll('.sidebar [data-view]')].map((b) => b.textContent.trim()).join('|') }));
+  ok('a French browser with no saved choice gets the French interface (html lang="fr")', st.lang === 'fr' && st.i === 'fr' && /Vue d'ensemble/.test(st.nav) && /Réglages/.test(st.nav), JSON.stringify(st));
+  await A.setDb(base({ lang: 'en' }));
+  st = await A.page.evaluate(() => ({ lang: document.documentElement.lang, active: window.SetwiseI18n.active, nav: [...document.querySelectorAll('.sidebar [data-view]')].map((b) => b.textContent.trim()).join('|') }));
+  ok('a saved English choice wins over a French browser', st.lang !== 'fr' && st.active === false && /Settings/.test(st.nav) && !/Réglages/.test(st.nav), JSON.stringify(st));
+  await A.ctx.close();
+
+  const B = await open('en-US');
+  await B.setDb(base());
+  st = await B.page.evaluate(() => ({ lang: document.documentElement.lang, active: window.SetwiseI18n.active, same: window.SetwiseI18n.tr('Settings') }));
+  ok('an English browser with no saved choice stays in English, untouched', st.lang !== 'fr' && st.active === false && st.same === 'Settings', JSON.stringify(st));
+  // The Settings switch saves the choice and reloads in French, and back.
+  await B.go('settings');
+  const row = await B.page.evaluate(() => { const b = document.querySelector('[data-lang="fr"]'); const r = b && b.closest('[data-i18n-skip]'); return { has: !!b, skip: !!r, text: r ? r.innerText.replace(/\s+/g, ' ') : '', sel: document.querySelector('[data-lang="en"]')?.classList.contains('selected') }; });
+  ok('Settings has a Language · Langue row with English selected, written in both languages', row.has && row.skip && /Language · Langue/.test(row.text) && /Français/.test(row.text) && row.sel, JSON.stringify(row));
+  await Promise.all([B.page.waitForNavigation({ waitUntil: 'networkidle' }), B.page.click('[data-lang="fr"]')]); await B.page.waitForTimeout(200);
+  // The browser is English here, so French dates and numbers must come from the choice, not the browser.
+  const enHome = await B.page.evaluate(() => document.body.innerText);
+  await B.go('nutrition');
+  const enKcal = await B.page.evaluate(() => document.querySelector('.nut-tile[data-nut="calories"]')?.innerText.replace(/\s+/g, ' '));
+  ok('French chosen on an English browser still writes French dates and numbers', /(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)/i.test(enHome) && !/(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)/i.test(enHome) && /1[\u202f\u00a0 ]350 kcal/.test(enKcal || ''), enHome.slice(0, 120) + ' / ' + enKcal);
+  await B.go('settings');
+  st = await B.page.evaluate(() => ({ lang: document.documentElement.lang, saved: JSON.parse(localStorage.getItem('setwise-personal-v1')).preferences.lang, sel: document.querySelector('[data-lang="fr"]')?.classList.contains('selected'), h1: document.querySelector('h1')?.textContent }));
+  ok('choosing Français saves the choice and reloads in French', st.lang === 'fr' && st.saved === 'fr' && st.sel === true && st.h1 === 'Réglages et sauvegarde', JSON.stringify(st));
+  await Promise.all([B.page.waitForNavigation({ waitUntil: 'networkidle' }), B.page.click('[data-lang="en"]')]); await B.page.waitForTimeout(200);
+  await B.go('settings');
+  st = await B.page.evaluate(() => ({ lang: document.documentElement.lang, saved: JSON.parse(localStorage.getItem('setwise-personal-v1')).preferences.lang, h1: document.querySelector('h1')?.textContent }));
+  ok('choosing English goes back to English', st.lang !== 'fr' && st.saved === 'en' && st.h1 === 'Settings & backup', JSON.stringify(st));
+  ok('switching language keeps the training data', (await B.page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')).workouts.length)) === 1);
+  await B.ctx.close();
+
+  // Coverage: every view in French, no English string that has a translation is left.
+  const C = await open('fr-FR');
+  await C.setDb(base({ lang: 'fr' }));
+  const left = [];
+  for (const v of VIEWS) { await C.go(v); (await untranslated(C.page)).forEach((x) => left.push(v + ' ' + x)); }
+  ok('every view is in French: no translatable English text or label is left', left.length === 0, left.slice(0, 6).join(' | '));
+  // A live session: list view, focus view, the finish check and the summary.
+  const live = [];
+  await C.go('routines'); await C.page.click('[data-action="start-routine"][data-id="r1"]'); await C.page.waitForTimeout(300);
+  (await untranslated(C.page)).forEach((x) => live.push('targets ' + x));
+  const tgt = await C.page.evaluate(() => document.querySelector('#modal-root')?.innerText || '');
+  await C.page.click('[data-action="targets-start"]'); await C.page.waitForTimeout(300);
+  (await untranslated(C.page)).forEach((x) => live.push('start ' + x));
+  await C.page.click('[data-action="train-view"][data-mode="list"]').catch(() => {}); await C.page.waitForTimeout(200);
+  (await untranslated(C.page)).forEach((x) => live.push('list ' + x));
+  await C.page.click('[data-action="train-view"][data-mode="focus"]'); await C.page.waitForTimeout(200);
+  (await untranslated(C.page)).forEach((x) => live.push('focus ' + x));
+  const focusText = await C.page.evaluate(() => document.querySelector('#app-content').innerText);
+  await C.page.fill('#focus-load', '60'); await C.page.fill('#focus-amount', '8'); await C.page.click('[data-action="focus-complete"]'); await C.page.waitForTimeout(300);
+  (await untranslated(C.page)).forEach((x) => live.push('rest ' + x));
+  // What the user types is never translated, even when it matches an interface string.
+  const note = await C.page.$('#app-content textarea');
+  if (note) { await note.fill('Done'); await note.dispatchEvent('input'); await note.dispatchEvent('change'); }
+  await C.go('overview'); await C.go('train');
+  const kept = await C.page.evaluate(() => { const t = document.querySelector('#app-content textarea'); return t ? { v: t.value, ph: t.placeholder } : null; });
+  ok('a session note the user typed stays as typed, while its placeholder is translated', !!kept && kept.v === 'Done' && kept.ph === "Comment s'est passé l'entraînement aujourd'hui\u00a0?", JSON.stringify(kept));
+  await C.page.click('[data-action="finish-workout"]'); await C.page.waitForTimeout(200);
+  (await untranslated(C.page)).forEach((x) => live.push('finish ' + x));
+  await C.page.click('[data-action="confirm-finish"]'); await C.page.waitForTimeout(400);
+  (await untranslated(C.page)).forEach((x) => live.push('summary ' + x));
+  const sumText = await C.page.evaluate(() => document.querySelector('#modal-root')?.innerText || '');
+  ok('a live session is in French too: list and focus views, the finish check and the summary', live.length === 0 && /Accepter/.test(tgt) && /Garder l'actuel/.test(tgt) && /Série 1 sur 3/i.test(focusText) && /Barbell Row/.test(focusText) && sumText.length > 0, live.slice(0, 6).join(' | ') || focusText.slice(0, 200));
+  await C.page.click('#modal-root [data-action="close-modal"]').catch(() => {}); await C.page.waitForTimeout(150);
+  // Names, dates and numbers.
+  await C.go('overview');
+  const home = await C.page.evaluate(() => document.body.innerText);
+  ok('dates are written in French', /(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)/i.test(home) && !/(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)/i.test(home), home.slice(0, 160));
+  const tr = await C.page.evaluate(() => { const T = window.SetwiseI18n.tr; return { muscle: T('Chest: 3 sets'), one: T('Back: 1 set'), skip: T('Barbell Bench Press skipped (1 set).'), next: T('Next in your plan, after Build muscle · Full Body A on Dec 14.'), name: T('Barbell Bench Press'), hist: T('Barbell Bench Press history'), guide: T('Brace your core and squat down until thighs are parallel.'), num: T('Set 2 of 3') }; });
+  ok('patterns translate around names, and exercise names and guide text stay in English',
+    tr.muscle === 'Pectoraux\u00a0: 3 séries' && tr.one === 'Dos\u00a0: 1 série' && tr.skip === 'Barbell Bench Press sauté (1 série).' && tr.next.startsWith('Prochaine séance de votre programme, après Prendre du muscle · Full Body A le ') &&
+    tr.name === 'Barbell Bench Press' && tr.hist === 'Historique\u00a0: Barbell Bench Press' && tr.guide === 'Brace your core and squat down until thighs are parallel.' && tr.num === 'Série 2 sur 3', JSON.stringify(tr));
+  await C.go('nutrition');
+  const kcal = await C.page.evaluate(() => document.querySelector('.nut-tile[data-nut="calories"]')?.innerText.replace(/\s+/g, ' '));
+  ok('numbers use French grouping (1 350 kcal)', /1[\u202f\u00a0 ]350 kcal/.test(kcal || ''), kcal);
+  // The app still works in French: add and delete an entry, with French messages and dialogs.
+  await C.page.fill('#nut-calories', '200'); await C.page.click('#nutrition-form button[type="submit"]'); await C.page.waitForTimeout(200);
+  let toast = await C.page.evaluate(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' | '));
+  let d = await C.page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')));
+  ok('adding an entry in French works, saves plain numbers and says so in French', d.nutrition.length === 2 && d.nutrition.some((x) => x.calories === 200) && /Entrée ajoutée/.test(toast), toast);
+  await C.page.click('[data-action="delete-nutrition"]'); await C.page.waitForTimeout(200);
+  ok('confirmation dialogs are in French', C.dialogs.some((m) => /Supprimer cette entrée/.test(m)), C.dialogs.join(' | '));
+  // Fit and contrast at 390 px in French, both themes, every view.
+  const fails = [];
+  for (const theme of ['dark', 'light']) {
+    await C.setDb(base({ lang: 'fr', theme }));
+    for (const v of VIEWS) {
+      await C.go(v);
+      const m = await C.page.evaluate(() => ({ ov: document.documentElement.scrollWidth - innerWidth, cut: [...document.querySelectorAll('#app-content button, #app-content .tag, #app-content label, .mobile-nav button, .dock button')].filter((x) => { const r = x.getBoundingClientRect(); return r.width && x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).overflow !== 'visible'; }).map((x) => x.textContent.trim().slice(0, 20)) }));
+      if (m.ov > 0) fails.push(theme + ' ' + v + ' overflow ' + m.ov); if (m.cut.length) fails.push(theme + ' ' + v + ' clipped ' + m.cut.slice(0, 3).join(','));
+      (await contrastFailures(C.page)).forEach((f) => fails.push(theme + ' ' + v + ' ' + f));
+    }
+  }
+  ok('French fits 390 px with no clipped buttons and passes WCAG AA contrast in both themes on every view', fails.length === 0, fails.slice(0, 6).join(' | '));
+  ok('no page errors in French, and no requests leave the device besides the documented RepDB catalogue', C.errs.length === 0 && C.outside.length === 0, C.errs.concat(C.outside).slice(0, 3).join(' | '));
+  await C.ctx.close();
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);
