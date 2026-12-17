@@ -2682,6 +2682,28 @@ const contrastFailures = (page) => page.evaluate(() => {
   ok('bodyweight-only weeks say there was no volume, not that there were no sessions', (await panel()).tiles[2] === 'Volume 0 kg Also none the week before', (await panel()).tiles[2]);
   ok('the review says it is a summary of your own log', /A summary of your own log on this device/.test(await page.textContent('#review-panel')));
 
+  // Codex review: a RepDB library exercise logged this week is relabelled once the catalog arrives.
+  {
+    const c2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const p2 = await c2.newPage();
+    let release; const gate = new Promise((r) => { release = r; });
+    await p2.route('https://raw.githubusercontent.com/**', async (route) => {
+      if (!/exercises\.json$/.test(route.request().url())) return route.abort();
+      await gate;
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ exercises: [{ id: 'zercher-test-press', name_en: 'Zercher Test Press', category: 'strength', force_type: 'push', mechanic: 'compound', body_part: 'chest', primary_muscles: ['pectoralis_major'], equipment: 'barbell', instructions_en: ['a'], images: { flat: { start: 'images/flat/x-start.webp', peak: 'images/flat/x-peak.webp' } } }] }) });
+    });
+    await p2.goto(BASE + '/app.html');
+    const lib = [S('r1', day(1), [X('repdb-zercher-test-press', [W(40, 8)])]), S('r2', day(0), [X('repdb-zercher-test-press', [W(50, 8)])])];
+    await p2.evaluate((w) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: w, preferences: { unit: 'kg', onboardedAt: 'x', restSeconds: 90, weeklyTarget: 4 } })), lib);
+    await p2.reload(); await p2.waitForTimeout(200);
+    await p2.evaluate(() => document.querySelector('[data-view="progress"]').click()); await p2.waitForTimeout(200);
+    const before = await p2.textContent('#review-panel .review-list');
+    release(); await p2.waitForTimeout(600);
+    const after = await p2.evaluate(() => ({ rec: document.querySelector('#review-panel .review-list')?.textContent || '', chips: [...document.querySelectorAll('#review-panel .review-chips li')].map((c) => c.textContent) }));
+    ok('the weekly review relabels a RepDB library exercise when the catalog finishes loading', !/Zercher/.test(before) && /Zercher Test Press/.test(after.rec) && after.chips.includes('Chest · 1 set'), JSON.stringify({ before, after }));
+    await c2.close();
+  }
+
   const fails = [];
   for (const theme of ['dark', 'light']) {
     await open(log, { theme }); await click('older');
