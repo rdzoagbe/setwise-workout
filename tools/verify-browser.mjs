@@ -2767,11 +2767,26 @@ const contrastFailures = (page) => page.evaluate(() => {
   await setDb(base({ workouts: [S('n1', '2026-12-10', [X('barbell-row', [W(50, 8)])]), S('n2', '2026-12-11', [X('barbell-row', [W(50, 8)])])] }));
   await choose(file);
   const rep = await page.textContent('.import-replace');
-  ok('workouts newer than the backup are flagged as lost if you continue', /2 workouts here are newer than anything in this backup and will be lost/.test(rep), rep);
+  ok('workouts missing from the backup are flagged as lost if you continue', /2 workouts here are not in this backup and will be lost/.test(rep), rep);
   const mine = await exportFile('.import-replace [data-action="export-data"]');
   ok('"Export this browser first" downloads the current data and keeps the preview open', mine.workouts.length === 2 && !!(await page.$('[data-action="confirm-import"]')));
   await page.click('.modal [data-action="close-modal"]'); await page.waitForTimeout(100);
   ok('Cancel leaves the data unchanged', (await db()).workouts.map((w) => w.id).join() === 'n1,n2');
+
+  // Codex review: a later workout on the same day as the backup is still flagged.
+  await setDb(base({ workouts: [...original.workouts, S('eve', '2026-12-01', [X('barbell-row', [W(50, 8)])], '2026-12-01T19:00:00Z')] }));
+  await choose(file);
+  ok('a workout saved later on the backup\'s last day is flagged as lost', /1 workout here is not in this backup and will be lost/.test(await page.textContent('.import-replace')), await page.textContent('.import-replace'));
+  await page.click('.modal [data-action="close-modal"]');
+  // Codex review: the "asked the browser to keep data" marker belongs to this browser, not the backup.
+  await setDb(base());
+  await choose({ ...file, preferences: { ...file.preferences, persistAskedAt: '2026-01-01T00:00:00.000Z' } });
+  await page.click('[data-action="confirm-import"]'); await page.waitForTimeout(200);
+  ok('restoring does not copy the other browser\'s storage-request marker', !('persistAskedAt' in (await db()).preferences), JSON.stringify((await db()).preferences));
+  await setDb(base({ preferences: { onboardedAt: 'x', persistAskedAt: '2026-12-15T00:00:00.000Z' } }));
+  await choose(file);
+  await page.click('[data-action="confirm-import"]'); await page.waitForTimeout(200);
+  ok('restoring keeps this browser\'s own storage-request marker', (await db()).preferences.persistAskedAt === '2026-12-15T00:00:00.000Z');
 
   // Damaged records are counted and left out, not silently dropped.
   const damaged = base({ workouts: [S('ok1', '2026-12-01', [X('barbell-row', [W(50, 8)])]), S('bad1', '2026-12-02', [X('barbell-row', [W('abc', 8)])]), { id: 'bad2', date: '2026-12-03' }, S('bad3', 'yesterday', [])], routines: [routine, { id: 'r2', exercises: [] }], measurements: [{ id: 'm', weight: 80 }] });
