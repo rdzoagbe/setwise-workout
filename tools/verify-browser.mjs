@@ -2718,6 +2718,211 @@ const contrastFailures = (page) => page.evaluate(() => {
   await ctx.close();
 }
 
+// ---------- 41. Backup restore preview and validation, backup reminder, storage protection ----------
+{
+  const E = (exerciseId, sets = 1, reps = 8) => ({ exerciseId, sets, reps, rest: 90 });
+  const W = (w, r) => ({ weight: w, reps: r, seconds: 0, rpe: null, type: 'working' });
+  const X = (exerciseId, sets) => ({ exerciseId, targetSets: sets.length, targetReps: 8, rest: 90, sets });
+  const S = (id, date, exs, end) => ({ id, name: 'Session ' + id, date, startedAt: date + 'T09:00:00Z', endedAt: end || date + 'T10:00:00Z', duration: 60, notes: '', exercises: exs });
+  const ago = (days) => { const d = new Date(Date.now() - days * 864e5); return d.toISOString(); };
+  const dOnly = (days) => ago(days).slice(0, 10);
+  const routine = { id: 'r1', name: 'Upper', focus: 'Upper body', notes: '', exercises: [E('barbell-row')] };
+  const base = (over = {}) => ({ version: 1, routines: [routine], customExercises: [], measurements: [], workouts: [], preferences: { unit: 'kg', onboardedAt: 'x', restSeconds: 90 }, ...over });
+
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  await page.route('https://raw.githubusercontent.com/**', (r) => r.abort());
+  const setDb = async (data) => { await page.evaluate((d) => localStorage.setItem('setwise-personal-v1', JSON.stringify(d)), data); await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(150); };
+  const db = () => page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')));
+  const go = async (v) => { await page.evaluate((v) => document.querySelector('[data-view="' + v + '"]').click(), v); await page.waitForTimeout(150); };
+  const toast = () => page.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | '));
+  const choose = async (payload, name = 'backup.json') => {
+    await go('settings');
+    const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-action="import-data"]')]);
+    await fc.setFiles({ name, mimeType: 'application/json', buffer: Buffer.isBuffer(payload) ? payload : Buffer.from(typeof payload === 'string' ? payload : JSON.stringify(payload)) });
+    await page.waitForTimeout(250);
+  };
+  const exportFile = async (selector) => { const [dl] = await Promise.all([page.waitForEvent('download'), page.click(selector)]); return JSON.parse(readFileSync(await dl.path(), 'utf8')); };
+  await page.goto(BASE + '/app.html');
+
+  // A real export restores exactly, with an accurate preview.
+  const original = base({ workouts: [S('w1', '2026-11-02', [X('barbell-row', [W(50, 8), W(52.5, 6)])]), S('w2', '2026-12-01', [X('barbell-bench-press', [W(60, 8)])])], measurements: [{ id: 'm1', date: '2026-11-01', weight: 80 }], customExercises: [{ id: 'my-move', name: 'My Move', muscle: 'Back', equipment: 'Cable', kind: 'Compound', instructions: '', custom: true }], preferences: { unit: 'lb', onboardedAt: 'x', restSeconds: 120 } });
+  await setDb(original);
+  await go('settings');
+  const file = await exportFile('[data-action="export-data"]');
+  await setDb(base({ workouts: [S('z', '2026-10-01', [X('barbell-row', [W(40, 8)])])] }));
+  await choose(file);
+  const preview = await page.evaluate(() => ({ title: document.querySelector('.modal-head h2')?.textContent, rows: [...document.querySelectorAll('.import-row')].map((r) => r.innerText.replace(/\s+/g, ' ').trim()), warn: !!document.querySelector('.import-warn'), replace: document.querySelector('.import-replace')?.innerText.replace(/\s+/g, ' ') }));
+  ok('importing shows a preview before anything is replaced', preview.title === 'Restore this backup?' && (await db()).workouts[0].id === 'z', JSON.stringify(preview));
+  ok('the preview lists what the backup holds, with its date range', preview.rows.some((r) => r.startsWith('Backup made')) && preview.rows.includes('Workouts 2 Nov 2, 2026 – Dec 1, 2026') && preview.rows.includes('Routines 1') && preview.rows.includes('Custom exercises 1') && preview.rows.includes('Body measurements 1'), JSON.stringify(preview.rows));
+  ok('a clean backup shows no warning about unreadable records', !preview.warn);
+  ok('the preview says what this browser holds now, and that photos are untouched', /This browser now has 1 workout and 1 routine\./.test(preview.replace) && /Progress photos are stored separately/.test(preview.replace) && !/newer than anything/.test(preview.replace), preview.replace);
+  await page.click('[data-action="confirm-import"]'); await page.waitForTimeout(200);
+  let d = await db();
+  ok('confirming restores the backup exactly', JSON.stringify(d.workouts) === JSON.stringify(original.workouts) && JSON.stringify(d.measurements) === JSON.stringify(original.measurements) && JSON.stringify(d.customExercises) === JSON.stringify(original.customExercises) && d.preferences.unit === 'lb' && d.preferences.restSeconds === 120);
+  ok('a restored backup counts as backed up at its export time', d.preferences.lastBackupAt === file.exportedAt, d.preferences.lastBackupAt + ' vs ' + file.exportedAt);
+
+  // Newer data in this browser is called out, and can be exported from the preview.
+  await setDb(base({ workouts: [S('n1', '2026-12-10', [X('barbell-row', [W(50, 8)])]), S('n2', '2026-12-11', [X('barbell-row', [W(50, 8)])])] }));
+  await choose(file);
+  const rep = await page.textContent('.import-replace');
+  ok('workouts missing from the backup are flagged as lost if you continue', /2 workouts here are not in this backup and will be lost/.test(rep), rep);
+  const mine = await exportFile('.import-replace [data-action="export-data"]');
+  ok('"Export this browser first" downloads the current data and keeps the preview open', mine.workouts.length === 2 && !!(await page.$('[data-action="confirm-import"]')));
+  await page.click('.modal [data-action="close-modal"]'); await page.waitForTimeout(100);
+  ok('Cancel leaves the data unchanged', (await db()).workouts.map((w) => w.id).join() === 'n1,n2');
+
+  // Codex review: a later workout on the same day as the backup is still flagged.
+  await setDb(base({ workouts: [...original.workouts, S('eve', '2026-12-01', [X('barbell-row', [W(50, 8)])], '2026-12-01T19:00:00Z')] }));
+  await choose(file);
+  ok('a workout saved later on the backup\'s last day is flagged as lost', /1 workout here is not in this backup and will be lost/.test(await page.textContent('.import-replace')), await page.textContent('.import-replace'));
+  await page.click('.modal [data-action="close-modal"]');
+  // Codex review: the "asked the browser to keep data" marker belongs to this browser, not the backup.
+  await setDb(base());
+  await choose({ ...file, preferences: { ...file.preferences, persistAskedAt: '2026-01-01T00:00:00.000Z' } });
+  await page.click('[data-action="confirm-import"]'); await page.waitForTimeout(200);
+  ok('restoring does not copy the other browser\'s storage-request marker', !('persistAskedAt' in (await db()).preferences), JSON.stringify((await db()).preferences));
+  await setDb(base({ preferences: { onboardedAt: 'x', persistAskedAt: '2026-12-15T00:00:00.000Z' } }));
+  await choose(file);
+  await page.click('[data-action="confirm-import"]'); await page.waitForTimeout(200);
+  ok('restoring keeps this browser\'s own storage-request marker', (await db()).preferences.persistAskedAt === '2026-12-15T00:00:00.000Z');
+
+  // Damaged records are counted and left out, not silently dropped.
+  const damaged = base({ workouts: [S('ok1', '2026-12-01', [X('barbell-row', [W(50, 8)])]), S('bad1', '2026-12-02', [X('barbell-row', [W('abc', 8)])]), { id: 'bad2', date: '2026-12-03' }, S('bad3', 'yesterday', [])], routines: [routine, { id: 'r2', exercises: [] }], measurements: [{ id: 'm', weight: 80 }] });
+  await choose(damaged);
+  const warn = await page.textContent('.import-warn');
+  ok('unreadable records are listed before importing', /3 workouts, 1 routine, 1 body measurement will be left out/.test(warn), warn);
+  await page.click('[data-action="confirm-import"]'); await page.waitForTimeout(200);
+  d = await db();
+  ok('only the readable records are restored', d.workouts.map((w) => w.id).join() === 'ok1' && d.routines.length === 1 && d.measurements.length === 0);
+  ok('an absurd value (a 5,000 kg set) is treated as unreadable', await (async () => { await choose(base({ workouts: [S('big', '2026-12-01', [X('barbell-row', [W(5000, 1)])])] })); const t = await page.evaluate(() => document.querySelector('.import-warn')?.textContent || ''); await page.click('.modal [data-action="close-modal"]'); return /1 workout will be left out/.test(t); })());
+
+  // Not a backup, broken JSON, too large: refused, nothing changes.
+  const before = JSON.stringify(await db());
+  await choose({ hello: 'world' });
+  ok('a JSON file that is not a Setwise backup is refused', /This file is not a Setwise backup/.test(await toast()) && !(await page.$('[data-action="confirm-import"]')));
+  await page.waitForTimeout(3500);
+  await choose('{ not json');
+  ok('a file that is not JSON is refused with the same plain message', /This file is not a Setwise backup/.test(await toast()));
+  await page.waitForTimeout(3500);
+  await choose(Buffer.alloc(26 * 1024 * 1024, 32));
+  ok('a file over 25 MB is refused before it is read', /too large to be a Setwise backup/.test(await toast()));
+  await choose(base({ measurements: 'oops' }));
+  ok('a backup whose lists are damaged is refused', /damaged and cannot be restored/.test(await toast()));
+  ok('refused files change nothing', JSON.stringify(await db()) === before);
+
+  // Hostile content: no prototype pollution, unknown fields and non-plain preferences dropped, names escaped.
+  const hostile = '{"version":1,"routines":[],"workouts":[{"id":"x","name":"<img src=x onerror=window.__xss=1>","date":"2026-12-01","exercises":[]}],"evil":{"a":1},"__proto__":{"polluted":"yes"},"preferences":{"__proto__":{"polluted":"yes"},"unit":"kg","theme":{"x":1},"onboardedAt":"x"},"exportedAt":"<b>2026</b>"}';
+  await choose(hostile);
+  await page.click('[data-action="confirm-import"]'); await page.waitForTimeout(200);
+  d = await db();
+  await go('progress');
+  const safe = await page.evaluate(() => ({ polluted: ({}).polluted, xss: window.__xss }));
+  ok('a hostile backup cannot pollute object prototypes or run script', safe.polluted === undefined && safe.xss === undefined, JSON.stringify(safe));
+  ok('unknown top-level fields and non-plain preference values are dropped', !('evil' in d) && typeof d.preferences.theme === 'string' && !Object.prototype.hasOwnProperty.call(d.preferences, '__proto__'), JSON.stringify(Object.keys(d)) + ' ' + JSON.stringify(d.preferences.theme));
+  ok('an invalid export date is ignored', !String(d.preferences.lastBackupAt).includes('<b>'));
+
+  // Backup reminder on Home.
+  const three = [S('a', dOnly(30), [X('barbell-row', [W(50, 8)])], ago(30)), S('b', dOnly(20), [X('barbell-row', [W(50, 8)])], ago(20)), S('c', dOnly(5), [X('barbell-row', [W(50, 8)])], ago(5))];
+  const card = () => page.evaluate(() => document.querySelector('.backup-card')?.innerText.replace(/\s+/g, ' ') || '');
+  await setDb(base({ workouts: three.slice(0, 2) }));
+  ok('no reminder with fewer than 3 workouts', await card() === '');
+  await setDb(base({ workouts: three }));
+  ok('with 3 workouts and no backup, Home asks for one', /You have 3 workouts and no backup yet\./.test(await card()), await card());
+  await exportFile('.backup-card [data-action="export-data"]');
+  ok('exporting hides the reminder and records the time', await card() === '' && !!(await db()).preferences.lastBackupAt);
+  await go('settings');
+  ok('Settings shows the last backup date', /Last backup: [A-Z][a-z]{2} \d{1,2}, \d{4}\./.test(await page.textContent('#app-content')));
+  await setDb(base({ workouts: three, preferences: { onboardedAt: 'x', lastBackupAt: ago(25) } }));
+  ok('25 days after a backup, with newer workouts, Home reminds again', /2 workouts since your last backup on/.test(await card()), await card());
+  // Codex review: the 3-workout threshold applies only before the first backup.
+  await setDb(base({ workouts: three.slice(1, 3), preferences: { onboardedAt: 'x', lastBackupAt: ago(25) } }));
+  ok('after an early backup, the 14-day reminder still comes with fewer than 3 workouts', /2 workouts since your last backup on/.test(await card()), await card());
+  await setDb(base({ workouts: three, preferences: { onboardedAt: 'x', lastBackupAt: ago(10) } }));
+  ok('10 days after a backup there is no reminder yet', await card() === '');
+  await setDb(base({ workouts: three, preferences: { onboardedAt: 'x', lastBackupAt: ago(2) } }));
+  ok('a recent backup covering everything means no reminder', await card() === '');
+  await setDb(base({ workouts: three }));
+  await page.click('[data-action="backup-snooze"]'); await page.waitForTimeout(150);
+  await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(150);
+  ok('"Remind me in a week" hides the reminder, also after a reload', await card() === '' && Date.parse((await db()).preferences.backupSnoozeUntil) > Date.now() + 6.9 * 864e5);
+  await setDb(base({ workouts: three, preferences: { onboardedAt: 'x', backupSnoozeUntil: ago(1) } }));
+  ok('after the week it comes back', /no backup yet/.test(await card()));
+  await setDb(base({ workouts: three, activeWorkout: { id: 'act', name: 'Now', date: dOnly(0), startedAt: ago(0), exercises: [] } }));
+  ok('no reminder while a workout is in progress', await card() === '');
+
+  // Storage protection, with the Storage API mocked to each state.
+  const fails = [];
+  for (const theme of ['dark', 'light']) {
+    await setDb(base({ workouts: three, preferences: { onboardedAt: 'x', theme } }));
+    const m = await page.evaluate(() => ({ ov: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('.backup-card button')].filter((b) => b.getBoundingClientRect().height < 43.5).length }));
+    if (m.ov > 0) fails.push(theme + ' home overflow'); if (m.small) fails.push(theme + ' small reminder buttons');
+    (await contrastFailures(page)).forEach((f) => fails.push(theme + ' home ' + f));
+    await choose(file);
+    const mm = await page.evaluate(() => ({ ov: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('.modal button')].filter((b) => { const r = b.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).length }));
+    if (mm.ov > 0) fails.push(theme + ' preview overflow'); if (mm.small) fails.push(theme + ' small preview buttons ' + mm.small);
+    (await contrastFailures(page)).forEach((f) => fails.push(theme + ' preview ' + f));
+    await page.click('.modal [data-action="close-modal"]');
+    await go('settings'); await page.waitForTimeout(100);
+    (await contrastFailures(page)).forEach((f) => fails.push(theme + ' settings ' + f));
+  }
+  ok('the reminder, the restore preview and Settings fit 390 px, have 44 px buttons and pass WCAG AA in both themes', fails.length === 0, fails.slice(0, 6).join(' | '));
+  ok('backup and restore cause no page errors', errs.length === 0, errs.join(' | '));
+  await ctx.close();
+
+  const storagePage = async (mode) => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await c.addInitScript((mode) => {
+      window.__persistCalls = 0;
+      const state = { persisted: mode === 'persisted' };
+      const api = { persisted: async () => state.persisted, persist: async () => { window.__persistCalls++; if (mode !== 'refuse') state.persisted = true; return state.persisted; }, estimate: async () => ({ usage: 0, quota: 1 }) };
+      if (mode === 'unsupported') Object.defineProperty(Navigator.prototype, 'storage', { get: () => undefined, configurable: true });
+      else Object.defineProperty(Navigator.prototype, 'storage', { get: () => api, configurable: true });
+    }, mode);
+    const p = await c.newPage();
+    await p.route('https://raw.githubusercontent.com/**', (r) => r.abort());
+    await p.goto(BASE + '/app.html');
+    return { c, p };
+  };
+  const status = (p) => p.evaluate(() => ({ text: document.querySelector('#storage-status')?.textContent, btn: !document.querySelector('#storage-persist')?.hidden }));
+  const openSettings = async (p) => { await p.evaluate((d) => localStorage.setItem('setwise-personal-v1', JSON.stringify(d)), base()); await p.reload({ waitUntil: 'networkidle' }); await p.evaluate(() => document.querySelector('[data-view="settings"]').click()); await p.waitForTimeout(200); };
+  let { c, p } = await storagePage('persisted'); await openSettings(p);
+  let st = await status(p);
+  ok('Settings says when storage is protected, with no button', /^Protected\./.test(st.text) && !st.btn, JSON.stringify(st));
+  await c.close();
+  ({ c, p } = await storagePage('best-effort')); await openSettings(p);
+  st = await status(p);
+  ok('unprotected storage is explained plainly, with Safari\'s 7-day rule, and a button to ask', /^Not protected\./.test(st.text) && /Safari .* 7 days/.test(st.text) && st.btn, JSON.stringify(st));
+  await p.click('#storage-persist'); await p.waitForTimeout(200);
+  st = await status(p);
+  ok('asking updates the status when the browser agrees', /^Protected\./.test(st.text) && !st.btn && /will keep Setwise/.test(await p.textContent('.toast-root')), JSON.stringify(st));
+  await c.close();
+  ({ c, p } = await storagePage('refuse')); await openSettings(p);
+  await p.click('#storage-persist'); await p.waitForTimeout(200);
+  ok('a refusal is reported honestly', /did not agree/.test(await p.textContent('.toast-root')) && /^Not protected\./.test((await status(p)).text));
+  await c.close();
+  ({ c, p } = await storagePage('unsupported')); await openSettings(p);
+  ok('without the Storage API, Settings says it cannot tell', /cannot say whether/.test((await status(p)).text));
+  await c.close();
+  ({ c, p } = await storagePage('best-effort'));
+  await p.evaluate((d) => localStorage.setItem('setwise-personal-v1', JSON.stringify(d)), base());
+  await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(150);
+  const finish = async () => {
+    await p.evaluate(() => document.querySelector('.hero-card [data-action="start-routine"]').click()); await p.waitForTimeout(200);
+    if (await p.$('#targets-form')) { await p.click('[data-action="targets-start"]'); await p.waitForTimeout(200); }
+    await p.fill('#focus-amount', '8'); await p.click('[data-action="focus-complete"]'); await p.waitForTimeout(100);
+    await p.click('[data-action="finish-workout"]'); await p.click('[data-action="confirm-finish"]'); await p.waitForTimeout(300);
+    await p.evaluate(() => document.querySelector('.modal-close')?.click()); await p.evaluate(() => document.querySelector('[data-view="overview"]').click()); await p.waitForTimeout(150);
+  };
+  ok('nothing is requested before the first workout is saved', await p.evaluate(() => window.__persistCalls) === 0);
+  await finish();
+  ok('finishing the first workout asks the browser to keep the data once', await p.evaluate(() => window.__persistCalls) === 1);
+  await finish();
+  ok('later workouts do not ask again', await p.evaluate(() => window.__persistCalls) === 1);
+  await c.close();
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);
