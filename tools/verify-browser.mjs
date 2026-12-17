@@ -2923,6 +2923,124 @@ const contrastFailures = (page) => page.evaluate(() => {
   await c.close();
 }
 
+// ---------- 42. Achievements and the weekly target run ----------
+{
+  const W = (w, r, type = 'working') => ({ weight: w, reps: r, seconds: 0, rpe: null, type });
+  const X = (exerciseId, sets) => ({ exerciseId, targetSets: sets.length, targetReps: 8, rest: 90, sets });
+  const S = (id, date, exs) => ({ id, name: 'Session ' + id, date, startedAt: date + 'T09:00:00Z', endedAt: date + 'T10:00:00Z', duration: 60, notes: '', exercises: exs || [X('plank', [{ weight: 0, reps: 0, seconds: 30, rpe: null, type: 'working' }])] });
+  const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+  const day = (weeksAgo, plus = 0) => { const d = new Date(mon); d.setDate(d.getDate() - 7 * weeksAgo + plus); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const routine = { id: 'r1', name: 'Upper', focus: 'Upper body', notes: '', exercises: [{ exerciseId: 'barbell-row', sets: 1, reps: 8, rest: 90 }] };
+  const base = (workouts, prefs = {}) => ({ version: 1, routines: [routine], customExercises: [], measurements: [], workouts, preferences: { unit: 'kg', onboardedAt: 'x', restSeconds: 90, weeklyTarget: 2, lastBackupAt: new Date().toISOString(), ...prefs } });
+
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  // The RepDB catalogue fetch is the one documented outside request (blocked below).
+  const outside = []; page.on('request', (r) => { if (!r.url().startsWith(BASE) && !r.url().startsWith('https://raw.githubusercontent.com/RepDB/')) outside.push(r.url()); });
+  await page.route('https://raw.githubusercontent.com/**', (r) => r.abort());
+  await page.goto(BASE + '/app.html');
+  const setDb = async (data) => { await page.evaluate((d) => localStorage.setItem('setwise-personal-v1', JSON.stringify(d)), data); await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(150); };
+  const go = async (v) => { await page.evaluate((v) => document.querySelector('[data-view="' + v + '"]').click(), v); await page.waitForTimeout(150); };
+  const badges = async () => { await go('progress'); return page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#achievements-panel .ach-item')].map((li) => [li.dataset.badge, { earned: li.classList.contains('earned'), text: li.innerText.replace(/\s+/g, ' ').trim() }]))); };
+  const fmt = (d) => new Date(d + 'T00:00:00').toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  const many = (n) => Array.from({ length: n }, (_, i) => S('s' + i, day(0, -i)));
+
+  // Nothing logged.
+  await setDb(base([]));
+  ok('Home shows no achievements block before the first workout', !(await page.$('#achievements-strip')));
+  let b = await badges();
+  ok('Progress lists all 10 achievements, none earned, with their rules', Object.keys(b).length === 10 && !Object.values(b).some((x) => x.earned) && /Save your first workout\./.test(b['sessions-1'].text) && /0 of 10 so far\./.test(b['sessions-10'].text) && /0 of 10 earned/.test(await page.textContent('#achievements-panel .panel-subtitle')), JSON.stringify(b['sessions-10']));
+
+  // Workout counts, at the threshold.
+  await setDb(base(many(9)));
+  b = await badges();
+  ok('9 workouts: first workout earned, 10 workouts not yet, with progress shown', b['sessions-1'].earned && !b['sessions-10'].earned && /9 of 10 so far\./.test(b['sessions-10'].text), JSON.stringify(b['sessions-10']));
+  ok('an achievement is dated by the workout that reached it', b['sessions-1'].text === 'First workout Earned ' + fmt(day(0, -8)) + ' Earned', b['sessions-1'].text);
+  await setDb(base(many(10)));
+  b = await badges();
+  ok('the 10th workout earns "10 workouts", dated that day', b['sessions-10'].earned && b['sessions-10'].text.includes('Earned ' + fmt(day(0, 0))) && !b['sessions-50'].earned, JSON.stringify(b['sessions-10']));
+
+  // Records: the first log of a movement, a heavier warm-up and an assisted movement do not count.
+  await setDb(base([
+    S('a', day(3), [X('barbell-bench-press', [W(60, 8)]), X('assisted-pull-up', [W(10, 8)])]),
+    S('b', day(2), [X('barbell-bench-press', [W(100, 3, 'warmup'), W(60, 8)]), X('assisted-pull-up', [W(30, 8)]), X('barbell-back-squat', [W(80, 5)])]),
+  ]));
+  b = await badges();
+  ok('first logs, a heavy warm-up and an assisted movement are not records', !b['records-1'].earned, JSON.stringify(b['records-1']));
+  await setDb(base([
+    S('a', day(3), [X('barbell-bench-press', [W(60, 8)])]),
+    S('b', day(2), [X('barbell-bench-press', [W(60, 9)])]),
+    S('c', day(1), [X('barbell-bench-press', [W(60, 9), W(62.5, 9)])]),
+  ]));
+  b = await badges();
+  ok('beating a previous estimated 1RM earns "First record" on that day; each workout counts once per movement', b['records-1'].earned && b['records-1'].text.includes(fmt(day(2))) && /2 of 10 so far\./.test(b['records-10'].text), JSON.stringify([b['records-1'], b['records-10']]));
+
+  // Weeks in a row.
+  const weeks = (list) => list.map((w, i) => S('w' + i, day(w)));
+  await setDb(base(weeks([8, 7, 6, 4, 3, 2])));
+  b = await badges();
+  ok('two runs of 3 weeks with a gap do not make a 4-week run', !b['weeks-4'].earned && /Best run so far: 3 weeks\./.test(b['weeks-4'].text), b['weeks-4'].text);
+  await setDb(base(weeks([8, 7, 6, 4, 3, 2, 1, 1])));
+  b = await badges();
+  ok('4 weeks in a row earns it, dated by the first workout of the 4th week', b['weeks-4'].earned && b['weeks-4'].text.includes(fmt(day(1))), b['weeks-4'].text);
+
+  // Total volume, in the user's unit.
+  await setDb(base([S('v1', day(1), [X('barbell-back-squat', [W(100, 99), W(1, 99)])]), S('v2', day(0), [X('barbell-back-squat', [W(100, 1)])])]));
+  b = await badges();
+  ok('volume counts weight × reps: 9,999 kg after the first workout, 10,099 kg after the second earns it', b['volume-10000'].earned && b['volume-10000'].text.includes(fmt(day(0))), b['volume-10000'].text);
+  await setDb(base([S('v1', day(1), [X('barbell-back-squat', [W(100, 99), W(1, 99)])])], { unit: 'lb' }));
+  b = await badges();
+  ok('in pounds the goal and progress are converted, not changed', !b['volume-10000'].earned && b['volume-10000'].text.startsWith('22,046 lb lifted') && /22,044 of 22,046 lb so far\./.test(b['volume-10000'].text), b['volume-10000'].text);
+
+  // Home: count, latest, next; weekly target run.
+  await setDb(base([S('t1', day(2)), S('t2', day(2, 1)), S('t3', day(1)), S('t4', day(1, 1)), S('t5', day(0))]));
+  const home = () => page.evaluate(() => ({ strip: document.querySelector('#achievements-strip')?.innerText.replace(/\s+/g, ' ').trim(), run: document.querySelector('.week-run')?.textContent, target: document.querySelector('.week-target span')?.textContent }));
+  let h = await home();
+  ok('Home shows how many are earned, the latest and the next one', /^Achievements 1 of 10 earned · Latest: First workout See all/.test(h.strip) && /10 workouts Save 10 workouts\. 5 of 10 so far\./.test(h.strip), h.strip);
+  ok('the week card counts past weeks on target; this week, still open, does not break the run', h.run === 'Target reached 2 weeks in a row.' && h.target === '1 session to weekly target', JSON.stringify(h));
+  await setDb(base([S('t1', day(2)), S('t2', day(2, 1)), S('t3', day(1)), S('t4', day(1, 1)), S('t5', day(0)), S('t6', day(0, 1))]));
+  h = await home();
+  ok('reaching the target this week adds it to the run', h.run === 'Target reached 3 weeks in a row.' && h.target === 'Weekly target reached', JSON.stringify(h));
+  await setDb(base([S('t1', day(3)), S('t2', day(3, 1)), S('t3', day(1))]));
+  h = await home();
+  ok('a past week under target ends the run', h.run === 'Reach your target this week to start a run.', JSON.stringify(h));
+
+  // Earning one at the end of a workout, once.
+  const finish = async () => {
+    await page.evaluate(() => document.querySelector('.hero-card [data-action="start-routine"]').click()); await page.waitForTimeout(200);
+    if (await page.$('#targets-form')) { await page.click('[data-action="targets-start"]'); await page.waitForTimeout(200); }
+    await page.fill('#focus-amount', '8'); await page.click('[data-action="focus-complete"]'); await page.waitForTimeout(100);
+    await page.click('[data-action="finish-workout"]'); await page.click('[data-action="confirm-finish"]'); await page.waitForTimeout(300);
+    const won = await page.evaluate(() => [...document.querySelectorAll('.modal .summary-badges li strong')].map((x) => x.textContent));
+    await page.evaluate(() => document.querySelector('.modal-close')?.click()); await go('overview');
+    return won;
+  };
+  await setDb(base([]));
+  ok('the first workout\'s summary announces "First workout"', JSON.stringify(await finish()) === '["First workout"]');
+  ok('the next workout does not announce it again', JSON.stringify(await finish()) === '[]');
+  await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(150);
+  ok('nothing is announced again after a reload', !(await page.$('.modal .summary-badges')));
+  await setDb(base(many(9)));
+  ok('the 10th workout\'s summary announces "10 workouts"', JSON.stringify(await finish()) === '["10 workouts"]');
+  ok('nothing about achievements is saved: they come from the log', await page.evaluate(() => !/achiev|badge/i.test(localStorage.getItem('setwise-personal-v1'))));
+
+  // Layout and contrast.
+  const fails = [];
+  for (const theme of ['dark', 'light']) {
+    await setDb(base([S('t1', day(2)), S('t2', day(1)), S('t3', day(0))], { theme }));
+    for (const v of ['overview', 'progress']) {
+      await go(v);
+      const m = await page.evaluate(() => ({ ov: document.documentElement.scrollWidth - innerWidth, clip: [...document.querySelectorAll('.ach-item strong')].filter((e) => e.scrollWidth > e.clientWidth + 1).length, small: [...document.querySelectorAll('.ach-panel button')].filter((x) => x.getBoundingClientRect().height < 43.5).length }));
+      if (m.ov > 0) fails.push(theme + ' ' + v + ' overflow'); if (m.clip) fails.push(theme + ' ' + v + ' clipped titles ' + m.clip); if (m.small) fails.push(theme + ' ' + v + ' small buttons');
+      (await contrastFailures(page)).forEach((f) => fails.push(theme + ' ' + v + ' ' + f));
+    }
+  }
+  ok('achievements fit 390 px with readable titles and pass WCAG AA in both themes', fails.length === 0, fails.slice(0, 6).join(' | '));
+  ok('no page errors, and no requests leave the device besides the documented RepDB catalogue', errs.length === 0 && outside.length === 0, errs.concat(outside).slice(0, 3).join(' | '));
+  await ctx.close();
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);
