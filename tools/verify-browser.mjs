@@ -3210,6 +3210,8 @@ const contrastFailures = (page) => page.evaluate(() => {
   await A.setDb(base({ lang: 'en' }));
   st = await A.page.evaluate(() => ({ lang: document.documentElement.lang, active: window.SetwiseI18n.active, nav: [...document.querySelectorAll('.sidebar [data-view]')].map((b) => b.textContent.trim()).join('|') }));
   ok('a saved English choice wins over a French browser', st.lang !== 'fr' && st.active === false && /Settings/.test(st.nav) && !/Réglages/.test(st.nav), JSON.stringify(st));
+  const enDates = await A.page.evaluate(() => ({ loc: window.SetwiseI18n.locale, home: document.body.innerText }));
+  ok('English chosen on a French browser also writes English dates', enDates.loc === 'en' && /(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)/i.test(enDates.home) && !/(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)/i.test(enDates.home), enDates.loc + ' ' + enDates.home.slice(0, 120));
   await A.ctx.close();
 
   const B = await open('en-US');
@@ -3256,6 +3258,11 @@ const contrastFailures = (page) => page.evaluate(() => {
   const focusText = await C.page.evaluate(() => document.querySelector('#app-content').innerText);
   await C.page.fill('#focus-load', '60'); await C.page.fill('#focus-amount', '8'); await C.page.click('[data-action="focus-complete"]'); await C.page.waitForTimeout(300);
   (await untranslated(C.page)).forEach((x) => live.push('rest ' + x));
+  await C.page.click('[data-action="pick-exercise"]'); await C.page.waitForTimeout(200);
+  await C.page.fill('#picker-search', 'pectoraux'); await C.page.waitForTimeout(200);
+  const picked = await C.page.evaluate(() => ({ ph: document.querySelector('#picker-search').placeholder, names: [...document.querySelectorAll('#picker-list .picker-item strong')].map((x) => x.textContent) }));
+  ok('the exercise picker finds exercises by the French muscle name, and its search box is in French', picked.names.includes('Barbell Bench Press') && picked.ph === "Rechercher dans votre bibliothèque d'exercices...", JSON.stringify(picked).slice(0, 200));
+  await C.page.click('#modal-root [data-action="close-modal"]').catch(() => {}); await C.page.waitForTimeout(150);
   // What the user types is never translated, even when it matches an interface string.
   const note = await C.page.$('#app-content textarea');
   if (note) { await note.fill('Done'); await note.dispatchEvent('input'); await note.dispatchEvent('change'); }
@@ -3269,13 +3276,46 @@ const contrastFailures = (page) => page.evaluate(() => {
   const sumText = await C.page.evaluate(() => document.querySelector('#modal-root')?.innerText || '');
   ok('a live session is in French too: list and focus views, the finish check and the summary', live.length === 0 && /Accepter/.test(tgt) && /Garder l'actuel/.test(tgt) && /Série 1 sur 3/i.test(focusText) && /Barbell Row/.test(focusText) && sumText.length > 0, live.slice(0, 6).join(' | ') || focusText.slice(0, 200));
   await C.page.click('#modal-root [data-action="close-modal"]').catch(() => {}); await C.page.waitForTimeout(150);
+  // The library search also matches the French muscle and equipment names.
+  await C.go('exercises'); await C.page.fill('#exercise-search', 'haltère'); await C.page.waitForTimeout(250);
+  const lib = await C.page.evaluate(() => [...document.querySelectorAll('#app-content .exercise-card-main strong')].map((x) => x.textContent));
+  ok('the exercise library finds exercises by the French equipment name', lib.includes('Dumbbell Biceps Curl') && !lib.includes('Barbell Bench Press'), lib.slice(0, 5).join(', '));
+  await C.page.fill('#exercise-search', ''); await C.page.waitForTimeout(150);
+  // Choices from translated menus are saved with their English values (the app relies on them).
+  await C.page.click('[data-action="new-exercise"]'); await C.page.waitForTimeout(200);
+  await C.page.fill('#exercise-form [name="name"]', 'Mon gainage');
+  const opts = await C.page.evaluate(() => ['muscle', 'equipment', 'kind'].map((n) => { const o = [...document.querySelectorAll('#exercise-form [name="' + n + '"] option')]; return o.map((x) => x.value + '=' + x.textContent).join(','); }));
+  await C.page.selectOption('#exercise-form [name="muscle"]', 'Core'); await C.page.selectOption('#exercise-form [name="equipment"]', 'Bodyweight'); await C.page.selectOption('#exercise-form [name="kind"]', 'Hold');
+  await C.page.click('[data-action="save-exercise"]'); await C.page.waitForTimeout(250);
+  const dx = await C.page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')));
+  const mine = dx.customExercises.find((x) => x.name === 'Mon gainage');
+  ok('a custom exercise saved from the French menus keeps English values (kind Hold, muscle Core)', !!mine && mine.kind === 'Hold' && mine.muscle === 'Core' && mine.equipment === 'Bodyweight' && /Hold=Gainage/.test(opts[2]) && /Core=Abdos/.test(opts[0]), JSON.stringify(mine) + ' ' + opts[2]);
+  await C.go('routines'); await C.page.click('[data-action="new-routine"]'); await C.page.waitForTimeout(200);
+  await C.page.fill('#routine-form [name="name"]', 'Ma routine'); await C.page.selectOption('#routine-form [name="focus"]', 'Lower body');
+  await C.page.click('#routine-form [type="submit"], [data-action="save-routine"]'); await C.page.waitForTimeout(250);
+  const dy = await C.page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')));
+  const mr = dy.routines.find((x) => x.name === 'Ma routine');
+  ok('a routine saved from the French focus menu keeps the English focus', !!mr && mr.focus === 'Lower body', JSON.stringify(mr || dy.routines.map((x) => x.name)));
+  // What the user named or wrote is shown as typed, even when it matches an interface word.
+  const named = base({ lang: 'fr' }); named.workouts[0].name = 'Back'; named.workouts[0].notes = 'Done'; named.routines[0].name = 'Push'; named.nutrition[0].label = 'Water'; named.preferences.userName = 'Done';
+  await C.setDb(named);
+  const homeTxt = await C.page.evaluate(() => document.body.innerText);
+  await C.go('routines'); const rTxt = await C.page.evaluate(() => document.querySelector('#app-content').innerText);
+  await C.go('progress'); await C.page.click('[data-action="session-detail"]').catch(() => {}); await C.page.waitForTimeout(250);
+  const det = await C.page.evaluate(() => ({ title: document.querySelector('#modal-root h2')?.textContent, body: document.querySelector('#modal-root')?.innerText || '' }));
+  await C.page.click('#modal-root [data-action="close-modal"]').catch(() => {}); await C.page.waitForTimeout(150);
+  await C.go('nutrition'); const nTxt = await C.page.evaluate(() => document.querySelector('#app-content').innerText);
+  const prof = await C.page.evaluate(() => document.querySelector('#profile-name')?.textContent);
+  ok('names and notes the user typed stay as typed in French (workout "Back", note "Done", routine "Push", entry "Water", name "Done")',
+    det.title === 'Back' && /\bDone\b/.test(det.body) && !/Terminé/.test(det.body) && /\bPush\b/.test(rTxt) && /\bWater\b/.test(nTxt) && prof === 'Done' && !/\bDos\b/.test(homeTxt.split('\n').filter((l) => l.trim() === 'Back' || l.trim() === 'Dos').join(' ')),
+    JSON.stringify({ det, prof, r: rTxt.slice(0, 80), n: /Water/.test(nTxt) }));
   // Names, dates and numbers.
   await C.go('overview');
   const home = await C.page.evaluate(() => document.body.innerText);
   ok('dates are written in French', /(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)/i.test(home) && !/(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)/i.test(home), home.slice(0, 160));
   const tr = await C.page.evaluate(() => { const T = window.SetwiseI18n.tr; return { muscle: T('Chest: 3 sets'), one: T('Back: 1 set'), skip: T('Barbell Bench Press skipped (1 set).'), next: T('Next in your plan, after Build muscle · Full Body A on Dec 14.'), name: T('Barbell Bench Press'), hist: T('Barbell Bench Press history'), guide: T('Brace your core and squat down until thighs are parallel.'), num: T('Set 2 of 3') }; });
   ok('patterns translate around names, and exercise names and guide text stay in English',
-    tr.muscle === 'Pectoraux\u00a0: 3 séries' && tr.one === 'Dos\u00a0: 1 série' && tr.skip === 'Barbell Bench Press sauté (1 série).' && tr.next.startsWith('Prochaine séance de votre programme, après Prendre du muscle · Full Body A le ') &&
+    tr.muscle === 'Pectoraux\u00a0: 3 séries' && tr.one === 'Dos\u00a0: 1 série' && tr.skip === 'Barbell Bench Press sauté (1 série).' && tr.next.startsWith('Prochaine séance de votre programme, après Build muscle · Full Body A le ') &&
     tr.name === 'Barbell Bench Press' && tr.hist === 'Historique\u00a0: Barbell Bench Press' && tr.guide === 'Brace your core and squat down until thighs are parallel.' && tr.num === 'Série 2 sur 3', JSON.stringify(tr));
   await C.go('nutrition');
   const kcal = await C.page.evaluate(() => document.querySelector('.nut-tile[data-nut="calories"]')?.innerText.replace(/\s+/g, ' '));

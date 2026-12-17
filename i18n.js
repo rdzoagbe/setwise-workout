@@ -64,9 +64,9 @@
         const m = k.match(p.rx);
         if (!m) continue;
         const got = {}; p.names.forEach((n, i) => { got[n] = m[i + 1]; });
-        // A captured name may itself be a known string (a muscle group, or a goal in
-        // "Build muscle · Full Body A"); translate it the same way, names stay as they are.
-        out = p.out.replace(/\{([a-z])\}/g, (x, n) => tr(got[n]));
+        // {a}/{b} are names (an exercise, a routine) and stay as they are; {m}/{n} are
+        // app values such as a muscle group or equipment, translated when known.
+        out = p.out.replace(/\{([a-z])\}/g, (x, n) => n === 'm' || n === 'n' ? tr(got[n]) : got[n]);
         break;
       }
     }
@@ -81,10 +81,17 @@
   // (its placeholder), but never what the user typed in it.
   const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'NOSCRIPT']);
   const NOATTR = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT']);
-  function doText(n) { const t = tr(n.data); if (t !== n.data) n.data = t; }
+  function doText(n) {
+    const t = tr(n.data); if (t === n.data) return;
+    // An <option> with no value submits its text: pin the English value first.
+    const o = n.parentNode && n.parentNode.closest && n.parentNode.closest('option');
+    if (o && !o.hasAttribute('value')) o.setAttribute('value', o.textContent);
+    n.data = t;
+  }
+  const skipped = (n) => { const p = n.nodeType === 1 ? n : n.parentNode; return !p || (p.closest && !!p.closest('[data-i18n-skip]')); };
   function doAttrs(el) { for (const a of ATTRS) { const v = el.getAttribute(a); if (v) { const t = tr(v); if (t !== v) el.setAttribute(a, t); } } }
   function walk(root) {
-    if (root.nodeType === 3) { if (!SKIP.has(root.parentNode && root.parentNode.nodeName)) doText(root); return; }
+    if (root.nodeType === 3) { if (!SKIP.has(root.parentNode && root.parentNode.nodeName) && !skipped(root)) doText(root); return; }
     if (root.nodeType !== 1 || NOATTR.has(root.nodeName) || root.closest && root.closest('[data-i18n-skip]')) return;
     doAttrs(root);
     if (root.nodeName === 'TEXTAREA') return;
@@ -94,7 +101,10 @@
     for (let n = w.nextNode(); n; n = w.nextNode()) { if (n.nodeType === 3) { if (!SKIP.has(n.parentNode.nodeName)) doText(n); } else doAttrs(n); }
   }
 
-  window.SetwiseI18n = { lang, locale: lang === 'fr' ? 'fr-FR' : undefined, active, key, tr };
+    // Dates and numbers follow the chosen language. English keeps the browser's own
+  // English variant (en-GB, en-US...) and falls back to plain English otherwise.
+  const locale = lang === 'fr' ? 'fr-FR' : (/^en\b/i.test(navigator.language || '') ? undefined : 'en');
+  window.SetwiseI18n = { lang, locale, active, key, tr };
   if (!active) return;
   document.documentElement.lang = 'fr';
   document.title = tr(document.title);
@@ -105,8 +115,8 @@
   new MutationObserver((list) => {
     for (const m of list) {
       if (m.type === 'childList') m.addedNodes.forEach(walk);
-      else if (m.type === 'characterData') { if (!SKIP.has(m.target.parentNode && m.target.parentNode.nodeName)) doText(m.target); }
-      else if (m.type === 'attributes') { const v = m.target.getAttribute(m.attributeName); if (v) { const t = tr(v); if (t !== v) m.target.setAttribute(m.attributeName, t); } }
+      else if (m.type === 'characterData') { if (!SKIP.has(m.target.parentNode && m.target.parentNode.nodeName) && !skipped(m.target)) doText(m.target); }
+      else if (m.type === 'attributes') { if (skipped(m.target)) continue; const v = m.target.getAttribute(m.attributeName); if (v) { const t = tr(v); if (t !== v) m.target.setAttribute(m.attributeName, t); } }
     }
   }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
 })();

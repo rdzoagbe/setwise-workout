@@ -1,7 +1,8 @@
 /* French interface strings for i18n.js. Keys are the English text with numbers and
-   dates replaced by {0}, {1}...; patterns use {a}/{b} for a name that stays as it is.
-   Exercise names and exercise guide text are not translated. Keep each {n} in the
-   French text, and put a no-break space before : ; ? ! as French typography does. */
+   dates replaced by {0}, {1}... Patterns use {a}/{b} for a name that stays as it is
+   and {m}/{n} for an app value (muscle group, equipment) that is translated too.
+   Exercise names and exercise guide text are not translated. Keep each {0}, {1}... in
+   the French text, and put a no-break space before : ; ? ! as French typography does. */
 window.SetwiseFR = {
 "exact": {
 "(was {0} kg)": "(avant {0} kg)",
@@ -483,6 +484,7 @@ window.SetwiseFR = {
 "Save {0} workouts. {1} of {2} so far.": "Enregistrez {0} séances. {1} sur {2} pour l'instant.",
 "Saved locally": "Enregistré localement",
 "Saved privately on this device": "Enregistré en privé sur cet appareil",
+"Search your exercise library...": "Rechercher dans votre bibliothèque d'exercices...",
 "Search movements, muscles, equipment...": "Rechercher mouvements, muscles, matériel...",
 "See all": "Tout voir",
 "Session opened for editing. Your saved copy stays safe until you save changes.": "Séance ouverte pour modification. Votre copie enregistrée reste intacte tant que vous n'enregistrez pas.",
@@ -851,12 +853,12 @@ window.SetwiseFR = {
 },
 "patterns": [
 [
-"Other {a} exercises, home equipment first. Sets, reps and rest stay the same.",
-"Autres exercices : {a}, matériel maison en premier. Séries, répétitions et repos restent identiques."
+"Other {m} exercises, home equipment first. Sets, reps and rest stay the same.",
+"Autres exercices : {m}, matériel maison en premier. Séries, répétitions et repos restent identiques."
 ],
 [
-"Other {a} exercises, {b} first. Sets, reps and rest stay the same.",
-"Autres exercices : {a}, {b} en premier. Séries, répétitions et repos restent identiques."
+"Other {m} exercises, {n} first. Sets, reps and rest stay the same.",
+"Autres exercices : {m}, {n} en premier. Séries, répétitions et repos restent identiques."
 ],
 [
 "{a} movement preview, looping between start and peak positions",
@@ -899,8 +901,8 @@ window.SetwiseFR = {
 "Démonstration masculine en boucle de {a}"
 ],
 [
-"Swap {a} for another {b} exercise",
-"Remplacer {a} par un autre exercice : {b}"
+"Swap {a} for another {n} exercise",
+"Remplacer {a} par un autre exercice : {n}"
 ],
 [
 "Superset: go straight to {a}.",
@@ -951,16 +953,16 @@ window.SetwiseFR = {
 "Descendre {a}"
 ],
 [
-"{a}: {0} sets",
-"{a} : {0} séries"
+"{m}: {0} sets",
+"{m} : {0} séries"
 ],
 [
 "Up next: {a}",
 "À suivre : {a}"
 ],
 [
-"{a}: {0} set",
-"{a} : {0} série"
+"{m}: {0} set",
+"{m} : {0} série"
 ],
 [
 "{a} history",
@@ -979,8 +981,8 @@ window.SetwiseFR = {
 "{a} le {0}."
 ],
 [
-"Latest: {a}",
-"Dernier : {a}"
+"Latest: {m}",
+"Dernier : {m}"
 ],
 [
 "Delete {a}",
