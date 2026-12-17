@@ -15,10 +15,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  # Build and deploy run as separate jobs, as the deploy-pages README and the
+  # GitHub Docs recommend. In one job, deploy-pages can look up the artifact
+  # before the artifacts listing shows it and fail with "No artifacts named
+  # github-pages" (actions/deploy-pages#451).
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -38,6 +39,14 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: .
+
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
