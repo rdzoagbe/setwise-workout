@@ -2566,6 +2566,26 @@ const contrastFailures = (page) => page.evaluate(() => {
   await page.click('[data-action="targets-start"]'); await page.waitForTimeout(250);
   ok('accepting no assistance sets the assistance to 0', (await db()).activeWorkout.exercises[0].sets.every((s) => s.weight === 0));
 
+  // Codex review: Keep current on a reps target keeps the number it shows.
+  const pu = R('t3', 'Calisthenics', [E('push-up', 3, 10)]);
+  await open([pu], [S('h3', pu, '2026-12-14', [X('push-up', [W(0, 11), W(0, 11), W(0, 12)], 11)])]);
+  await startHero();
+  ok('Keep current shows last session\'s rep target', /Keep current 11 reps per set/.test(await page.textContent('.target-row')));
+  await page.check('.target-row input[value="keep"]');
+  await page.click('[data-action="targets-start"]'); await page.waitForTimeout(250);
+  ok('Keep current starts with that rep target, not the routine\'s original', (await db()).activeWorkout.exercises[0].targetReps === 11, String((await db()).activeWorkout.exercises[0].targetReps));
+  // Codex review: a plan id is authoritative, even with one day left.
+  const twin = [R('q2', 'Build muscle · Full Body B', [E('barbell-row')], { planId: 'q', days: 'Day 2 of 3' }), ...plan('z')];
+  await open(twin, [S('w1', twin[0], '2026-12-14', [X('barbell-row', [W(50, 6)])])]);
+  ok('a plan with one day left does not borrow days from another plan with the same name', await hero() === 'Ready for Build muscle · Full Body B?' && await page.evaluate(() => document.querySelector('.hero-card [data-action="start-routine"]').dataset.id) === 'q2');
+  // Codex review: a session linked to a deleted routine is not credited to a new routine with the same name.
+  const fresh = plan('n1');
+  await open(fresh, [{ ...S('w1', fresh[0], '2026-12-14', [X('barbell-row', [W(50, 6)])]), routineId: 'deleted-a' }]);
+  await go('routines');
+  ok('a session from a deleted routine does not count for a new routine with the same name', (await page.textContent('.routine-card .routine-last')).includes('Not done yet'));
+  await go('overview');
+  ok('so the new plan still starts at Day 1', await hero() === 'Ready for Build muscle · Full Body A?', await hero());
+
   // Fit, size and contrast on a phone in both themes.
   const fails = [];
   for (const theme of ['dark', 'light']) {
