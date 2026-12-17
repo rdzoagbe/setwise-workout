@@ -3041,6 +3041,135 @@ const contrastFailures = (page) => page.evaluate(() => {
   await ctx.close();
 }
 
+// ---------- 43. Nutrition log: manual entries, user-set targets, week view, backup ----------
+{
+  const t = new Date(); const ds = (n) => { const d = new Date(t); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const base = (nutrition, prefs = {}, extra = {}) => ({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [], ...(nutrition ? { nutrition } : {}), preferences: { unit: 'kg', onboardedAt: 'x', lastBackupAt: new Date().toISOString(), ...prefs }, ...extra });
+  const N = (id, date, v) => ({ id, date, label: '', calories: 0, protein: 0, carbs: 0, fat: 0, water: 0, ...v });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  // The RepDB catalogue fetch is the one documented outside request (blocked below).
+  const outside = []; page.on('request', (r) => { if (!r.url().startsWith(BASE) && !r.url().startsWith('https://raw.githubusercontent.com/RepDB/')) outside.push(r.url()); });
+  page.on('dialog', (d) => d.accept());
+  await page.route('https://raw.githubusercontent.com/**', (r) => r.abort());
+  await page.goto(BASE + '/app.html');
+  const setDb = async (data) => { await page.evaluate((d) => localStorage.setItem('setwise-personal-v1', JSON.stringify(d)), data); await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(150); };
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')));
+  const openNut = async () => { await page.click('[data-action="dock-more"]'); await page.waitForTimeout(150); await page.click('.more-sheet [data-view="nutrition"]'); await page.waitForTimeout(200); };
+  const toast = () => page.evaluate(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' | '));
+  const tiles = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.nut-tile')].map((x) => [x.dataset.nut, x.innerText.replace(/\s+/g, ' ').trim()])));
+  const add = async (v) => { for (const [k, x] of Object.entries(v)) await page.fill('#nut-' + k, String(x)); await page.click('#nutrition-form button[type="submit"]'); await page.waitForTimeout(150); };
+
+  // Older data without a nutrition list still loads.
+  await setDb(base(null));
+  ok('data saved before this feature loads without errors', (await stored()).nutrition === undefined && errs.length === 0);
+  await openNut();
+  ok('Nutrition is in the More sheet and the sidebar, and opens its page', await page.textContent('h1') === 'Nutrition' && !!(await page.$('.sidebar [data-view="nutrition"], nav [data-view="nutrition"]')));
+  const note = await page.textContent('.nut-note');
+  ok('the page says it gives no advice and points to a doctor or registered dietitian', /does not suggest amounts or judge/.test(note) && /doctor or a registered dietitian/.test(note), note);
+  let tl = await tiles();
+  ok('an empty day shows zero totals, no targets and an empty message', tl.calories === 'Calories 0 kcal No target set' && /Nothing logged for this day yet/.test(await page.textContent('#nut-day-panel')), JSON.stringify(tl));
+
+  // Validation.
+  await page.click('#nutrition-form button[type="submit"]'); await page.waitForTimeout(150);
+  ok('an entry with no amounts is refused', /Enter at least one amount/.test(await toast()) && ((await stored()).nutrition || []).length === 0);
+  await add({ calories: '-5' });
+  ok('a negative amount is refused, naming the field', /Calories must be a number from 0 to 20,000 kcal/.test(await toast()) && ((await stored()).nutrition || []).length === 0);
+  await add({ calories: '', water: '25000' });
+  ok('an unrealistic amount is refused', /Water must be a number from 0 to 20,000 ml/.test(await toast()) && ((await stored()).nutrition || []).length === 0);
+
+  // Adding entries.
+  await setDb(base([])); await openNut();
+  await add({ label: 'Breakfast', calories: '520', protein: '32.5', water: '300' });
+  let d = await stored();
+  ok('an entry is saved for today with the numbers typed', d.nutrition.length === 1 && d.nutrition[0].date === ds(0) && d.nutrition[0].label === 'Breakfast' && d.nutrition[0].calories === 520 && d.nutrition[0].protein === 32.5 && d.nutrition[0].carbs === 0 && d.nutrition[0].water === 300, JSON.stringify(d.nutrition));
+  ok('after adding, the form is empty and focus is back on Calories', await page.evaluate(() => document.activeElement?.id === 'nut-calories' && document.querySelector('#nut-calories').value === '' && document.querySelector('#nut-label').value === ''));
+  await add({ calories: '300', protein: '20' });
+  tl = await tiles();
+  ok('the day adds its entries up', tl.calories.startsWith('Calories 820 kcal') && tl.protein.startsWith('Protein 52.5 g') && tl.water.startsWith('Water 300 ml'), JSON.stringify(tl));
+  const lines = await page.evaluate(() => [...document.querySelectorAll('.nut-entry')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
+  ok('each entry is listed with its amounts; an unnamed one is called Entry', lines[0] === 'Breakfast 520 kcal · 32.5 g protein · 300 ml water' && lines[1] === 'Entry 300 kcal · 20 g protein', JSON.stringify(lines));
+
+  // Targets.
+  await page.fill('#nut-kcalTarget', '2000'); await page.fill('#nut-proteinTarget', '40'); await page.click('#nutrition-targets-form button[type="submit"]'); await page.waitForTimeout(150);
+  tl = await tiles();
+  ok('targets are the user\'s own numbers, shown as what is left or above, without judgement', tl.calories === 'Calories 820 kcal 1,180 kcal to your 2,000 kcal target' && tl.protein === 'Protein 52.5 g 12.5 g above your 40 g target' && tl.carbs === 'Carbs 0 g No target set', JSON.stringify(tl));
+  d = await stored();
+  ok('targets are saved as plain preferences', d.preferences.kcalTarget === 2000 && d.preferences.proteinTarget === 40 && !('carbsTarget' in d.preferences));
+  await page.fill('#nut-proteinTarget', ''); await page.click('#nutrition-targets-form button[type="submit"]'); await page.waitForTimeout(150);
+  ok('clearing a box removes that target', !('proteinTarget' in (await stored()).preferences) && (await tiles()).protein.endsWith('No target set'));
+  await page.fill('#nut-fatTarget', '3000'); await page.click('#nutrition-targets-form button[type="submit"]'); await page.waitForTimeout(150);
+  ok('a target out of range is refused', /Fat target must be a number from 0 to 2,000 g/.test(await toast()) && !('fatTarget' in (await stored()).preferences));
+
+  // A number the browser cannot read (for example "1e") must be reported, not treated as empty.
+  const typeBad = async (sel) => { await page.fill(sel, ''); await page.click(sel); await page.keyboard.type('1e'); };
+  await page.fill('#nut-kcalTarget', '2000'); await page.click('#nutrition-targets-form button[type="submit"]'); await page.waitForTimeout(150);
+  await typeBad('#nut-kcalTarget'); await page.click('#nutrition-targets-form button[type="submit"]'); await page.waitForTimeout(150);
+  ok('an unreadable target is reported and the saved target is kept', /could not be read/.test(await toast()) && (await stored()).preferences.kcalTarget === 2000 && await page.evaluate(() => document.activeElement?.id === 'nut-kcalTarget'));
+  const before = (await stored()).nutrition.length;
+  await page.fill('#nut-calories', '400'); await typeBad('#nut-protein'); await page.click('#nutrition-form button[type="submit"]'); await page.waitForTimeout(150);
+  ok('an entry with an unreadable amount is refused instead of saving a zero', /could not be read/.test(await toast()) && (await stored()).nutrition.length === before && await page.evaluate(() => document.activeElement?.id === 'nut-protein'));
+  await page.fill('#nut-calories', ''); await page.fill('#nut-protein', '');
+
+  // Days.
+  ok('Next day is disabled on today', await page.evaluate(() => document.querySelector('[data-action="nut-day"][data-id="next"]').disabled));
+  await page.click('[data-action="nut-day"][data-id="prev"]'); await page.waitForTimeout(150);
+  ok('Previous day moves back and keeps focus', await page.inputValue('#nut-date') === ds(1) && await page.evaluate(() => document.activeElement?.dataset.id === 'prev') && (await tiles()).calories.startsWith('Calories 0 kcal'));
+  await add({ calories: '700' });
+  ok('an entry added while viewing yesterday is dated yesterday', (await stored()).nutrition.some((x) => x.date === ds(1) && x.calories === 700));
+  await page.fill('#nut-date', ds(-3)); await page.dispatchEvent('#nut-date', 'change'); await page.waitForTimeout(150);
+  ok('a future date is not used: the page shows today', await page.inputValue('#nut-date') === ds(0));
+
+  // Week view.
+  const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+  const wd = (weeksAgo, plus) => { const x = new Date(mon); x.setDate(x.getDate() - 7 * weeksAgo + plus); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  await setDb(base([N('a', wd(1, 0), { calories: 2000, protein: 100 }), N('b', wd(1, 0), { calories: 500 }), N('c', wd(1, 2), { calories: 1500, protein: 80, water: 1000 }), N('d', wd(2, 0), { calories: 999 })]));
+  await openNut();
+  await page.click('[data-action="nut-week"][data-id="older"]'); await page.waitForTimeout(150);
+  const wk = await page.evaluate(() => ({ title: document.querySelector('#nut-week-title').textContent, sub: document.querySelector('#nut-week-panel .panel-subtitle').textContent, sum: [...document.querySelectorAll('.nut-week-sum div')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()), days: [...document.querySelectorAll('.nut-day')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()) }));
+  ok('Earlier shows last week with how many days were logged', wk.title === 'Last week' && /2 of 7 days logged$/.test(wk.sub), JSON.stringify(wk));
+  ok('the week total adds every entry; the average divides by logged days only', wk.sum[0] === 'Week total 4,000 kcal · 180 g protein · 1,000 ml water' && wk.sum[1] === 'Average per logged day 2,000 kcal · 90 g protein · 500 ml water', JSON.stringify(wk.sum));
+  ok('each day of the week is listed, empty ones as Nothing logged', wk.days.length === 7 && /2,500 kcal · 100 g protein$/.test(wk.days[0]) && /Nothing logged$/.test(wk.days[1]), JSON.stringify(wk.days));
+
+  // Delete.
+  await page.click('[data-action="nut-week"][data-id="newer"]'); await page.waitForTimeout(100);
+  await setDb(base([N('x', ds(0), { label: 'Snack', calories: 150 })])); await openNut();
+  await page.click('[data-action="delete-nutrition"]'); await page.waitForTimeout(150);
+  ok('an entry can be deleted after confirming', (await stored()).nutrition.length === 0 && /Entry deleted/.test(await toast()));
+
+  // Backup: export, preview, validation, restore.
+  await setDb(base([N('k1', ds(0), { label: 'Dinner', calories: 900 }), N('k2', ds(1), { water: 750 })], { kcalTarget: 2100 }));
+  await page.evaluate(() => document.querySelector('[data-view="settings"]').click()); await page.waitForTimeout(150);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-action="export-data"]')]);
+  const file = JSON.parse(readFileSync(await dl.path(), 'utf8'));
+  ok('the JSON backup includes nutrition entries and targets', file.nutrition?.length === 2 && file.preferences.kcalTarget === 2100);
+  file.nutrition.push({ id: 'bad', date: 'yesterday', calories: 5 }, { id: 'bad2', date: ds(0), calories: -1 });
+  await setDb(base([]));
+  await page.evaluate(() => document.querySelector('[data-view="settings"]').click()); await page.waitForTimeout(150);
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-action="import-data"]')]);
+  await fc.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) }); await page.waitForTimeout(250);
+  const pv = await page.evaluate(() => ({ rows: [...document.querySelectorAll('.import-row')].map((r) => r.innerText.replace(/\s+/g, ' ').trim()), warn: document.querySelector('.import-warn')?.textContent || '' }));
+  ok('the restore preview counts nutrition entries and leaves out damaged ones', pv.rows.includes('Nutrition entries 2') && /2 nutrition entries will be left out/.test(pv.warn), JSON.stringify(pv));
+  await page.click('[data-action="confirm-import"]'); await page.waitForTimeout(200);
+  d = await stored();
+  ok('restoring brings back the valid entries and the targets', d.nutrition.length === 2 && d.nutrition.every((x) => x.id.startsWith('k')) && d.preferences.kcalTarget === 2100);
+  await page.click('[data-view="settings"]').catch(() => {});
+
+  // Layout and contrast.
+  const fails = [];
+  for (const theme of ['dark', 'light']) {
+    await setDb(base([N('k1', ds(0), { label: 'A long meal name that should wrap nicely on a phone', calories: 900, protein: 45.5, carbs: 120, fat: 30, water: 500 })], { theme, kcalTarget: 2000, proteinTarget: 120 }));
+    await openNut();
+    const m = await page.evaluate(() => ({ ov: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('#app-content .nut-panel button, #app-content .nut-panel input:not([type=hidden])')].filter((x) => { const r = x.getBoundingClientRect(); return r.width && r.height < 43.5; }).map((x) => x.className || x.id), labels: [...document.querySelectorAll('.nut-panel input:not([type=hidden])')].filter((x) => !document.querySelector('label[for="' + x.id + '"]')).length }));
+    if (m.ov > 0) fails.push(theme + ' overflow'); if (m.small.length) fails.push(theme + ' small ' + m.small.slice(0, 3).join(',')); if (m.labels) fails.push(theme + ' unlabelled inputs ' + m.labels);
+    (await contrastFailures(page)).forEach((f) => fails.push(theme + ' ' + f));
+  }
+  ok('the page fits 390 px, every input has a label, controls are 44 px and text passes WCAG AA in both themes', fails.length === 0, fails.slice(0, 6).join(' | '));
+  ok('no page errors, and no requests leave the device besides the documented RepDB catalogue', errs.length === 0 && outside.length === 0, errs.concat(outside).slice(0, 3).join(' | '));
+  await ctx.close();
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);

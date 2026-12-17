@@ -320,3 +320,34 @@ h4.ex-history-title{margin:16px 0 8px;font-size:13px}
 .ach-bar i{display:block;height:100%;border-radius:6px;background:var(--accent)}
 .ach-done{padding:0 17px 17px}
 .week-run{margin:10px 0 0;color:var(--t28);font-size:12px}
+
+/* Nutrition log */
+.nut-note{display:flex;gap:9px;align-items:flex-start;margin:0 0 15px;padding:12px 14px;border:1px solid var(--b7);border-radius:12px;color:var(--t69);font-size:12px;line-height:1.5}
+.nut-note svg{flex:none;width:16px;height:16px;margin-top:1px}
+.nut-panel{margin-bottom:15px}
+.nut-panel .panel-head{flex-wrap:wrap;gap:10px}
+.nut-nav{display:flex;flex-wrap:wrap;gap:8px}
+.nut-nav .button{min-height:44px}
+.nut-date{max-width:220px;padding:0 17px 12px}
+.nut-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;padding:0 17px}
+.nut-tile strong{display:block;margin-top:6px;font:700 20px Manrope,sans-serif;letter-spacing:-.5px}
+.nut-tile strong small{font:500 12px 'DM Sans',sans-serif;color:var(--t86)}
+.nut-sub{display:block;margin-top:5px;color:var(--t86);font-size:12px;line-height:1.4}
+.nut-entries,.nut-days{display:grid;gap:0;margin:12px 0 0;padding:0;list-style:none}
+.nut-entry,.nut-day{display:flex;align-items:center;gap:10px;padding:10px 17px;border-top:1px solid var(--b7)}
+.nut-entry-copy,.nut-day{min-width:0}
+.nut-entry-copy{flex:1}
+.nut-entry strong,.nut-day strong{display:block;font-size:13px}
+.nut-entry small,.nut-day small{display:block;margin-top:3px;color:var(--t69);font-size:12px;line-height:1.4}
+.nut-day{display:block}
+.nut-entry .small-icon-button{width:44px;height:44px;flex:none}
+.nut-empty{padding:12px 17px 0}
+.nut-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end;margin-top:14px;padding:16px 17px 17px;border-top:1px solid var(--b7)}
+.nut-form-title{grid-column:1/-1;margin:0;font:700 13px Manrope,sans-serif}
+.nut-form .button{min-height:44px}
+.nut-week-sum{display:grid;gap:8px;margin:0;padding:0 17px}
+.nut-week-sum div{padding:10px 12px;border-radius:12px;background:var(--s43)}
+.nut-week-sum dt{color:var(--t86);font-size:12px;font-weight:700}
+.nut-week-sum dd{margin:4px 0 0;font-size:13px;line-height:1.4}
+@media (max-width:900px){.nut-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){.nut-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.nut-form{grid-template-columns:repeat(2,minmax(0,1fr))}.nut-form .field:first-of-type{grid-column:1/-1}.nut-form .button{grid-column:1/-1}}
