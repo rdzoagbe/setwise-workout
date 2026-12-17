@@ -3102,6 +3102,16 @@ const contrastFailures = (page) => page.evaluate(() => {
   await page.fill('#nut-fatTarget', '3000'); await page.click('#nutrition-targets-form button[type="submit"]'); await page.waitForTimeout(150);
   ok('a target out of range is refused', /Fat target must be a number from 0 to 2,000 g/.test(await toast()) && !('fatTarget' in (await stored()).preferences));
 
+  // A number the browser cannot read (for example "1e") must be reported, not treated as empty.
+  const typeBad = async (sel) => { await page.fill(sel, ''); await page.click(sel); await page.keyboard.type('1e'); };
+  await page.fill('#nut-kcalTarget', '2000'); await page.click('#nutrition-targets-form button[type="submit"]'); await page.waitForTimeout(150);
+  await typeBad('#nut-kcalTarget'); await page.click('#nutrition-targets-form button[type="submit"]'); await page.waitForTimeout(150);
+  ok('an unreadable target is reported and the saved target is kept', /could not be read/.test(await toast()) && (await stored()).preferences.kcalTarget === 2000 && await page.evaluate(() => document.activeElement?.id === 'nut-kcalTarget'));
+  const before = (await stored()).nutrition.length;
+  await page.fill('#nut-calories', '400'); await typeBad('#nut-protein'); await page.click('#nutrition-form button[type="submit"]'); await page.waitForTimeout(150);
+  ok('an entry with an unreadable amount is refused instead of saving a zero', /could not be read/.test(await toast()) && (await stored()).nutrition.length === before && await page.evaluate(() => document.activeElement?.id === 'nut-protein'));
+  await page.fill('#nut-calories', ''); await page.fill('#nut-protein', '');
+
   // Days.
   ok('Next day is disabled on today', await page.evaluate(() => document.querySelector('[data-action="nut-day"][data-id="next"]').disabled));
   await page.click('[data-action="nut-day"][data-id="prev"]'); await page.waitForTimeout(150);
