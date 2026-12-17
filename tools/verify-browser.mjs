@@ -2275,6 +2275,167 @@ const contrastFailures = (page) => page.evaluate(() => {
   await ctx.close();
 }
 
+// ---------- 38. Faster logging: steppers, copy load, skip, undo, last-time values ----------
+{
+  const S = (w, t = 'working', reps = 0) => ({ weight: w, reps, seconds: 0, rpe: '', done: false, type: t });
+  const ex = (id, sets, extra = {}) => ({ exerciseId: id, targetSets: sets.length, targetReps: 8, rest: 90, sets, ...extra });
+  const H = (id, sets, date = '2026-12-01') => ({ id: 'h-' + id + date, name: 'Earlier', date, startedAt: date + 'T09:00:00Z', endedAt: date + 'T10:00:00Z', duration: 60, notes: '', exercises: [{ exerciseId: id, targetSets: sets.length, targetReps: 8, rest: 90, sets }] });
+  const W = (w, reps, type = 'working') => ({ weight: w, reps, seconds: 0, rpe: null, type });
+  const make = async (locale) => { const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, ...(locale ? { locale } : {}) }); const page = await ctx.newPage(); return { ctx, page }; };
+  let { ctx, page } = await make();
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  const open = async (exercises, prefs = {}, workouts = [], pg = page) => {
+    await pg.goto(BASE + '/app.html');
+    await pg.evaluate(([a, p, w]) => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 1, routines: [], customExercises: [], measurements: [], workouts: w,
+      preferences: { unit: 'kg', onboardedAt: 'x', restSeconds: 90, ...p }, activeWorkout: { id: 'a', name: 'Logging test', date: '2026-12-10', startedAt: '2026-12-10T09:30:00Z', notes: '', exercises: a } })), [exercises, prefs, workouts]);
+    await pg.reload({ waitUntil: 'networkidle' });
+    await pg.evaluate(() => document.querySelector('[data-view="train"]').click());
+    await pg.waitForTimeout(200);
+  };
+  const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')));
+  const now = () => page.evaluate(() => (document.getElementById('focus-title')?.textContent || '') + ' / ' + (document.querySelector('.focus-set-label')?.textContent || ''));
+  const click = async (sel) => { await page.click(sel); await page.waitForTimeout(150); };
+  const load = () => page.inputValue('#focus-load');
+
+  // − and + move the load by the user's step and save it straight away.
+  await open([ex('barbell-bench-press', [S(60), S(60)])]);
+  await click('[data-action="focus-step"][data-target="focus-load"][data-step="2.5"]');
+  ok('+ adds the default 2.5 kg step to the load', await load() === '62.5' && (await state()).activeWorkout.exercises[0].sets[0].weight === 62.5, await load());
+  await click('[data-action="focus-step"][data-target="focus-load"][data-step="-2.5"]');
+  await click('[data-action="focus-step"][data-target="focus-load"][data-step="-2.5"]');
+  ok('− takes the step off the load', await load() === '57.5' && (await state()).activeWorkout.exercises[0].sets[0].weight === 57.5, await load());
+  await click('[data-action="focus-step"][data-target="focus-amount"][data-step="1"]');
+  ok('+ on reps adds one rep and saves it', await page.inputValue('#focus-amount') === '9' && (await state()).activeWorkout.exercises[0].sets[0].reps === 9);
+  await click('[data-action="focus-complete"]');
+  ok('a stepped load counts as typed, so it carries to the next set', await load() === '57.5', await load());
+  await open([ex('barbell-bench-press', [S(1)])]);
+  for (let k = 0; k < 3; k++) await click('[data-action="focus-step"][data-target="focus-load"][data-step="-2.5"]');
+  ok('− never goes below zero', await load() === '0');
+
+  await open([ex('barbell-bench-press', [S(60)])], { stepKg: 1.25 });
+  await click('[data-action="focus-step"][data-target="focus-load"][data-step="1.25"]');
+  ok('the step follows the Load step setting (1.25 kg)', await load() === '61.25' && (await state()).activeWorkout.exercises[0].sets[0].weight === 61.25, await load());
+  await open([ex('barbell-bench-press', [S(100 / 2.20462)])], { unit: 'lb' });
+  await click('[data-action="focus-step"][data-target="focus-load"][data-step="5"]');
+  const lbKg = (await state()).activeWorkout.exercises[0].sets[0].weight;
+  ok('in pounds the default step is 5 lb and the load is stored in kg', await load() === '105' && Math.abs(lbKg - 105 / 2.20462) < 0.01, `${await load()} ${lbKg}`);
+
+  // Copy the load to the remaining sets of the same type.
+  await open([ex('barbell-bench-press', [S(20, 'warmup'), S(60), S(60), S(60)])]);
+  await click('[data-action="focus-complete"]');
+  ok('the copy button counts the remaining working sets', /remaining sets/.test(await page.textContent('.focus-copy')) && /\b2\b/.test(await page.textContent('.focus-copy')), await page.textContent('.focus-copy'));
+  await page.fill('#focus-load', '70');
+  await click('[data-action="focus-copy-load"]');
+  let st = (await state()).activeWorkout.exercises[0].sets;
+  ok('Use this load copies it to the later working sets only', st.map((x) => x.weight).join(',') === '20,70,70,70' && st[2].loadEdited && st[3].loadEdited, st.map((x) => x.weight).join(','));
+  await click('[data-action="focus-complete"]');
+  ok('after copying, the next set opens with the copied load', await load() === '70');
+  await click('[data-action="focus-complete"]');
+  ok('the copy button is hidden on the last set of a movement', !(await page.$('.focus-copy')));
+
+  // Skip a set: no rest, not saved.
+  await open([ex('barbell-bench-press', [S(60), S(60)]), ex('barbell-row', [S(50), S(50)])]);
+  await page.fill('#focus-amount', '6');
+  await click('[data-action="focus-skip-set"]');
+  st = await state();
+  ok('Skip set marks it skipped and moves on', st.activeWorkout.exercises[0].sets[0].skipped === true && await now() === 'Barbell Bench Press / Set 2 of 2', await now());
+  ok('skipping a set does not start the rest timer', !st.activeWorkout.restEndsAt && await page.textContent('[data-action="rest-toggle"]') === 'Start');
+  ok('the set list shows the skipped set as Skipped', await page.evaluate(() => /Skipped/.test(document.querySelector('.focus-sets li').textContent)));
+  // Skip the rest of a movement.
+  await click('[data-action="focus-skip-ex"]');
+  st = await state();
+  ok('Skip exercise skips every set left in that movement', st.activeWorkout.exercises[0].sets.every((x) => x.done && x.skipped) && await now() === 'Barbell Row / Set 1 of 2', await now());
+  ok('the session summary does not count skipped sets as done', await page.evaluate(() => document.querySelector('.summary-mini strong').textContent) === '0/2');
+  await page.fill('#focus-load', '50'); await page.fill('#focus-amount', '8');
+  await click('[data-action="focus-complete"]');
+  await click('[data-action="focus-skip-set"]');
+  ok('when everything is done or skipped, the card says so', !!(await page.$('.focus-card.focus-complete')));
+  await click('.focus-card.focus-complete [data-action="finish-workout"]');
+  ok('the finish prompt counts only the logged set', /\b1 set will/.test(await page.textContent('#modal-root')), (await page.textContent('#modal-root')).slice(0, 80));
+  await click('[data-action="confirm-finish"]');
+  st = await state();
+  const saved = st.workouts.find((w) => w.id === 'a');
+  ok('skipped sets are not saved, even with reps typed in', saved && saved.exercises.length === 1 && saved.exercises[0].exerciseId === 'barbell-row' && saved.exercises[0].sets.length === 1 && saved.exercises[0].sets[0].reps === 8, JSON.stringify(saved?.exercises.map((e) => [e.exerciseId, e.sets.length])));
+
+  // Undo the last set.
+  await open([ex('barbell-bench-press', [S(60), S(60)])]);
+  ok('there is no Undo before any set is done', !(await page.$('[data-action="focus-undo"]')));
+  await page.fill('#focus-amount', '10');
+  await click('[data-action="focus-complete"]');
+  await click('[data-action="focus-undo"]');
+  st = await state();
+  ok('Undo brings back the last completed set', st.activeWorkout.exercises[0].sets[0].done === false && await now() === 'Barbell Bench Press / Set 1 of 2', await now());
+  ok('Undo keeps what was typed for that set', await page.inputValue('#focus-amount') === '10' && await load() === '60');
+  ok('Undo stops the rest timer that set started', !st.activeWorkout.restEndsAt && await page.textContent('[data-action="rest-toggle"]') === 'Start');
+  await click('[data-action="focus-skip-set"]');
+  await click('[data-action="focus-undo"]');
+  st = await state();
+  ok('Undo after a skip clears the skip', st.activeWorkout.exercises[0].sets[0].done === false && !st.activeWorkout.exercises[0].sets[0].skipped);
+  await click('[data-action="focus-complete"]'); await click('[data-action="focus-complete"]');
+  await click('.focus-card.focus-complete [data-action="focus-undo"]');
+  ok('Undo also works from the all-done card', await now() === 'Barbell Bench Press / Set 2 of 2', await now());
+
+  // Overview: last time beside each set, skipped sets marked.
+  const hist = [H('barbell-bench-press', [W(20, 10, 'warmup'), W(60, 8), W(62.5, 6)])];
+  await open([ex('barbell-bench-press', [S(20, 'warmup'), S(60), S(60), S(60)])], { trainView: 'list' }, hist);
+  const prevs = await page.evaluate(() => [...document.querySelectorAll('.set-table tbody tr')].map((r) => r.querySelector('.set-prev')?.textContent.replace('Last time ', '') || ''));
+  ok('Overview shows last time\'s matching working set beside each set', JSON.stringify(prevs) === JSON.stringify(['', '60×8', '62.5×6', '']), JSON.stringify(prevs));
+  ok('the last-time value is announced as last time to screen readers', await page.evaluate(() => document.querySelector('.set-prev .sr-only')?.textContent === 'Last time '));
+  await open([ex('barbell-bench-press', [{ ...S(60), done: true, skipped: true }, S(60)])], { trainView: 'list' });
+  ok('Overview marks a skipped set and labels its button', await page.evaluate(() => { const b = document.querySelector('.set-done'); return b.classList.contains('skipped') && /^Skipped/.test(b.getAttribute('aria-label')) && document.querySelector('tbody tr').classList.contains('skipped'); }));
+  await click('.set-done');
+  st = await state();
+  ok('tapping a skipped set in Overview brings it back', !st.activeWorkout.exercises[0].sets[0].done && !st.activeWorkout.exercises[0].sets[0].skipped);
+  ok('every done button in Overview has a label', await page.evaluate(() => [...document.querySelectorAll('.set-done')].every((b) => /set 1|set 2/.test(b.getAttribute('aria-label')))));
+  await open([ex('barbell-bench-press', [S(60), S(60), S(60)])], { trainView: 'list', stepKg: 1.25 }, [H('barbell-bench-press', [W(60, 8), W(60, 8), W(60, 8)])]);
+  ok('the progression hint uses the Load step setting', /next: try 61\.25 kg/.test(await page.textContent('.next-hint')), await page.textContent('.next-hint'));
+
+  // Bodyweight, assisted and loaded movements say what the load means.
+  await open([ex('assisted-pull-up', [S(40)]), ex('pull-up', [S(0)]), ex('barbell-bench-press', [S(60)])], {}, [H('assisted-pull-up', [W(40, 6)])]);
+  ok('an assisted movement asks for assistance', /^Assistance \(kg\)/.test(await page.textContent('label[for="focus-load"]')) && /Last time: 40 kg assist × 6 reps/.test(await page.textContent('.focus-last')), await page.textContent('.focus-last'));
+  await page.fill('#focus-amount', '8'); await click('[data-action="focus-complete"]');
+  ok('assistance is not counted as lifted volume', await page.evaluate(() => document.querySelectorAll('.summary-mini strong')[2].textContent) === '0');
+  ok('a bodyweight movement asks for added load and says 0 means bodyweight', /^Added load \(kg\)/.test(await page.textContent('label[for="focus-load"]')) && /0 for bodyweight/.test(await page.textContent('.focus-hint')));
+  await page.fill('#focus-amount', '5'); await click('[data-action="focus-complete"]');
+  ok('a loaded movement asks for load, with no bodyweight hint', /^Load \(kg\)/.test(await page.textContent('label[for="focus-load"]')) && !(await page.$('.focus-hint')));
+  await page.click('[data-action="train-view"][data-mode="list"]'); await page.waitForTimeout(150);
+  const heads = await page.evaluate(() => [...document.querySelectorAll('.set-table thead th:nth-child(2)')].map((t) => t.textContent));
+  ok('Overview column headings match: assistance, added load, load', JSON.stringify(heads) === JSON.stringify(['ASSISTANCE (kg)', 'ADDED LOAD (kg)', 'LOAD (kg)']), JSON.stringify(heads));
+
+  // Settings: Load step.
+  await page.evaluate(() => document.querySelector('[data-view="settings"]').click()); await page.waitForTimeout(200);
+  ok('Settings offers a kg load step, 2.5 kg by default', await page.inputValue('[data-pref-step]') === '2.5' && (await page.$$eval('[data-pref-step] option', (o) => o.map((x) => x.value).join(','))) === '0.5,1,1.25,2.5,5');
+  await page.selectOption('[data-pref-step]', '1.25'); await page.waitForTimeout(150);
+  ok('choosing a load step saves it', (await state()).preferences.stepKg === 1.25);
+
+  // Fit, size and contrast on a phone in both themes.
+  const fails = [];
+  for (const theme of ['dark', 'light']) {
+    await open([ex('barbell-bench-press', [S(20, 'warmup'), S(102.5), S(102.5)]), ex('pull-up', [S(0)])], { theme }, [H('barbell-bench-press', [W(102.5, 10), W(102.5, 10)])]);
+    await click('[data-action="focus-complete"]');
+    for (const view of ['focus', 'list']) {
+      if (view === 'list') { await page.click('[data-action="train-view"][data-mode="list"]'); await page.waitForTimeout(150); }
+      const r = await page.evaluate(() => ({ ov: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('.focus-card button, .focus-card input, .set-done')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.width < 43.5 || b.height < 43.5) && !e.matches('.motion-toggle, .set-done'); }).map((e) => e.className || e.tagName), clip: [...document.querySelectorAll('.set-prev')].filter((e) => e.scrollWidth > e.clientWidth + 1).length }));
+      if (r.ov > 0) fails.push(theme + ' ' + view + ' overflow ' + r.ov);
+      if (r.clip) fails.push(theme + ' ' + view + ' clipped last-time ' + r.clip);
+      r.small.forEach((x) => fails.push(theme + ' ' + view + ' small ' + x));
+      (await contrastFailures(page)).forEach((f) => fails.push(theme + ' ' + view + ' contrast ' + f));
+    }
+  }
+  ok('the logging controls fit 390 px, are 44 px and pass WCAG AA contrast in both themes', fails.length === 0, fails.slice(0, 6).join(' | '));
+  ok('faster logging causes no page errors', errs.length === 0, errs.join(' | '));
+  await ctx.close();
+
+  // French locale: number fields must hold "62.5", not "62,5", or the browser drops the value.
+  ({ ctx, page } = await make('fr-FR'));
+  await open([ex('barbell-bench-press', [S(62.5), S(1.25)])], { trainView: 'list' }, [], page);
+  const fr = await page.$$eval('.set-input[data-set-field="weight"]', (els) => els.map((e) => e.value));
+  ok('in French the Overview load fields keep their value (62.5 and 1.25)', JSON.stringify(fr) === JSON.stringify(['62.5', '1.25']), JSON.stringify(fr));
+  await page.click('[data-action="train-view"][data-mode="focus"]'); await page.waitForTimeout(150);
+  ok('in French the focused load field keeps its value', await page.inputValue('#focus-load') === '62.5', await page.inputValue('#focus-load'));
+  await ctx.close();
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);
