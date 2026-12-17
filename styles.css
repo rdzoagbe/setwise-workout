@@ -147,10 +147,10 @@
 .summary-grid .summary-mini small{color:var(--muted);font-size:12px}
 .summary-heading{display:flex;align-items:center;gap:8px;margin:0 0 8px;color:var(--ink);font:700 14px Manrope,sans-serif}
 .summary-heading svg{width:16px;height:16px;color:var(--accent)}
-.summary-prs{display:grid;gap:8px;margin:0;padding:0;list-style:none}
-.summary-prs li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-left:3px solid var(--accent);border-radius:8px;background:var(--paper)}
-.summary-prs strong{color:var(--ink);font-size:13px}
-.summary-prs small,.summary-note{color:var(--muted);font-size:12px}
+.summary-prs,.summary-badges{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.summary-prs li,.summary-badges li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-left:3px solid var(--accent);border-radius:8px;background:var(--paper)}
+.summary-prs strong,.summary-badges strong{color:var(--ink);font-size:13px}
+.summary-prs small,.summary-badges small,.summary-note{color:var(--muted);font-size:12px}
 .summary-note{margin:0}
 
 /* Stage F: phone polish. Page actions sit on their own row under the title instead of
@@ -308,3 +308,15 @@ h4.ex-history-title{margin:16px 0 8px;font-size:13px}
 @media (max-width:760px){.review-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.review-split{grid-template-columns:1fr}.review-panel .panel-head{flex-wrap:wrap;gap:10px}.review-panel .vol-weeks .button{min-height:44px}}
 .import-lead{margin:0 0 12px;font-size:12px;line-height:1.6;color:var(--t55)}.import-summary{display:grid;gap:0;margin:0 0 12px;border:1px solid var(--b3);border-radius:12px;overflow:hidden}.import-row{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border-top:1px solid var(--b7);font-size:12px}.import-row:first-child{border-top:0}.import-row dt{color:var(--t55)}.import-row dd{margin:0;text-align:right;font-weight:700}.import-row dd small{display:block;margin-top:3px;font-weight:400;color:var(--t55)}.import-warn{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--s35);color:var(--t73);font-size:12px;line-height:1.5}.import-replace{padding:12px;border:1px solid var(--b3);border-radius:12px;font-size:12px}.import-replace p{margin:6px 0 10px;line-height:1.6;color:var(--t55)}.import-replace b{color:var(--t18)}
 @media (max-width:760px){.backup-card .setup-card-actions .button,.import-replace .button,#storage-persist{min-height:44px}}
+
+/* Achievements */
+.ach-panel{margin-top:16px}
+.ach-list{list-style:none;margin:0}
+.ach-item{align-items:flex-start}
+.ach-item .pr-copy small{white-space:normal}
+.pr-medal.locked{background:var(--s20);color:var(--t28)}
+.ach-tag{flex:none}
+.ach-bar{height:5px;margin-top:7px;border-radius:6px;background:var(--s20);overflow:hidden}
+.ach-bar i{display:block;height:100%;border-radius:6px;background:var(--accent)}
+.ach-done{padding:0 17px 17px}
+.week-run{margin:10px 0 0;color:var(--t28);font-size:12px}
