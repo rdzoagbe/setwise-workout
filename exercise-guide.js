@@ -280,7 +280,7 @@
       '<div class="movement-guide-head"><div><span class="eyebrow"><i class="dot"></i>HOW TO PERFORM</span><strong>Movement preview</strong></div><span class="demo-badge"' + (badge ? "" : " hidden") + '>' + badge + '</span></div>' +
       sceneMarkup(ex, media) +
       '<p class="demo-disclaimer">' + guideDisclaimer(media) + '</p>' +
-      '<ol class="form-steps">' + cues.map((x, i) => '<li><span>' + (i + 1) + '</span><p>' + esc(x) + '</p></li>').join("") + '</ol></section>';
+      '<ol class="form-steps" lang="en" data-i18n-skip>' + cues.map((x, i) => '<li><span>' + (i + 1) + '</span><p>' + esc(x) + '</p></li>').join("") + '</ol></section>';
   }
 
   const exFromRoot = root => ({ id: root.dataset.guideId, name: root.dataset.guideName, equipment: root.dataset.guideEquipment });

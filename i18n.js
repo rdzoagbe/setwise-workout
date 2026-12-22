@@ -52,10 +52,11 @@
   });
   const fill = (out, values) => out.replace(/\{(\d+)\}/g, (m, i) => values[Number(i)] != null ? values[Number(i)] : m);
 
-  // Translate one string; returns it unchanged when there is no entry.
+  // Translate one string; returns it unchanged when there is no entry. Spaces and " · "
+  // separators at either end are kept as they are (the next part may be another element).
   function tr(text) {
     if (!active || text == null) return text;
-    const s = String(text), lead = s.match(/^\s*/)[0], trail = s.slice(lead.length).match(/\s*$/)[0], core = s.trim();
+    const s = String(text), lead = s.match(/^[\s·]*/)[0], trail = s.slice(lead.length).match(/[\s·]*$/)[0], core = s.slice(lead.length, s.length - trail.length);
     if (!core || !/[A-Za-z]/.test(core)) return s;
     const { key: k, values } = key(core);
     let out = Object.prototype.hasOwnProperty.call(FR.exact, k) ? FR.exact[k] : null;
@@ -64,6 +65,8 @@
         const m = k.match(p.rx);
         if (!m) continue;
         const got = {}; p.names.forEach((n, i) => { got[n] = m[i + 1]; });
+        // A name is never several sentences: "Start slowly. Then..." is not "Start {a}".
+        if (p.names.some((n) => /[.!?] /.test(got[n]))) continue;
         // {a}/{b} are names (an exercise, a routine) and stay as they are; {m}/{n} are
         // app values such as a muscle group or equipment, translated when known.
         out = p.out.replace(/\{([a-z])\}/g, (x, n) => n === 'm' || n === 'n' ? tr(got[n]) : got[n]);
@@ -73,6 +76,9 @@
     // A list joined with " · " (muscle · equipment · kind, or name · details):
     // translate each part on its own, so names inside stay as they are.
     if (out == null && core.includes(' · ')) { const parts = core.split(' · '), done = parts.map(tr); if (done.some((x, i) => x !== parts[i])) return lead + done.join(' · ') + trail; }
+    // Several messages in one string (a form listing two problems): translated only when
+    // every sentence is known, so the result is never half English.
+    if (out == null) { const parts = core.split(/(?<=[.!?]) +(?=[A-Z0-9])/), done = parts.map((x) => parts.length > 1 ? tr(x) : x); if (parts.length > 1 && done.every((x, i) => x !== parts[i])) return lead + done.join(' ') + trail; }
     return out == null ? s : lead + fill(out, values) + trail;
   }
 
