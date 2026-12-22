@@ -3343,6 +3343,114 @@ const contrastFailures = (page) => page.evaluate(() => {
   await C.ctx.close();
 }
 
+// ---------- 45. French coverage: phrases missing from the dictionary, Body page, guides ----------
+{
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const W = (w, r, type = 'working') => ({ weight: w, reps: r, seconds: 0, rpe: null, type });
+  const wk = (i, n) => ({ id: 'w' + i, routineId: 'r1', name: 'Zzname', date: day(n), startedAt: day(n) + 'T09:00:00Z', endedAt: day(n) + 'T10:00:00Z', duration: 60, notes: '', exercises: [{ exerciseId: 'barbell-bench-press', targetSets: 2, targetReps: 8, rest: 90, sets: [W(40, 8, 'warmup'), W(60 + i, 8), W(60 + i, 8)] }, { exerciseId: 'plank', targetSets: 1, targetReps: 30, rest: 60, sets: [{ weight: 0, reps: 0, seconds: 40, rpe: null, type: 'working' }] }] });
+  const data = (lang, more = {}) => ({ version: 1, routines: [{ id: 'r1', name: 'Zzname', focus: 'Upper body', days: 'Day A', notes: '', exercises: [{ exerciseId: 'barbell-bench-press', sets: 2, reps: 8, rest: 90 }, { exerciseId: 'plank', sets: 1, reps: 30, rest: 60 }] }], customExercises: [], measurements: [{ id: 'm1', date: day(2), weight: 80, waist: 85, hip: 95, chest: 100, notes: 'Zzname' }], workouts: [wk(3, 1), wk(2, 9), wk(1, 16)], nutrition: [{ id: 'k1', date: day(0), label: 'Zzname', calories: 1350, protein: 40, carbs: 100, fat: 20, water: 500 }], preferences: { unit: 'kg', onboardedAt: 'x', weeklyTarget: 3, kcalTarget: 1000, waterTarget: 2000, heightCm: 180, userName: 'Zzname', lang, ...more } });
+  const open = async (lang, more) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: lang === 'fr' ? 'fr-FR' : 'en-US' });
+    const page = await ctx.newPage(); page.on('dialog', (d) => d.accept());
+    await page.route('https://raw.githubusercontent.com/**', (r) => r.abort());
+    await page.goto(BASE + '/app.html');
+    await page.evaluate((d) => localStorage.setItem('setwise-personal-v1', JSON.stringify(d)), data(lang, more));
+    await page.reload({ waitUntil: 'networkidle' });
+    const go = async (v) => { await page.evaluate((v) => document.querySelector('[data-view="' + v + '"]').click(), v); await page.waitForTimeout(150); };
+    return { ctx, page, go };
+  };
+  // F knows the French dictionary: which of these English strings would stay English?
+  const F = await open('fr');
+  const gaps = (list) => F.page.evaluate((list) => {
+    const { tr, key } = window.SetwiseI18n, FR = window.SetwiseFR.exact, out = [];
+    for (const s of new Set(list)) for (const p of String(s).trim().split(' · ')) {
+      const c = p.trim(); if (!/[A-Za-z]{2}/.test(key(c.replace(/Zzname/g, '')).key)) continue; // only a date, a number or the user's text
+      if (tr(c) === c && !Object.prototype.hasOwnProperty.call(FR, key(c).key)) out.push(c);
+    }
+    return [...new Set(out)];
+  }, list);
+  // Names, units and brands that are the same in French, or stay English on purpose.
+  const names = new Set(await F.page.evaluate(() => { document.querySelector('[data-view="exercises"]').click(); return [...document.querySelectorAll('.exercise-card-main strong')].map((x) => x.textContent); }));
+  const SAME = /^(setwise|kg|lb|cm|kcal|RPE|min|sec|SEP|OCT|NOV|DEC|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|Epley|Safari|Android|Language|Langue|English|Français|v?[\d.]+|[−+]?[\d.,]+ ?(kg|lb|cm|g|ml|kcal|min|s)( × [\d,.]+)?|[\d.,]+ × [\d.,]+ ?(kg|lb)|Superset [A-Z]\d*)$/i;
+  const real = (l) => l.filter((s) => !names.has(s) && !SAME.test(s) && !SAME.test(s.replace(/^[▲▼→–—\s]+/, '')));
+
+  // 1. What the app shows, in English, screen by screen.
+  const E = await open('en');
+  const shown = [];
+  const grab = async (where) => {
+    const l = await E.page.evaluate(() => {
+      const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        const el = n.nodeType === 3 ? n.parentNode : n;
+        if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA'].includes(el.nodeName) && n.nodeType === 3 || el.closest('[data-i18n-skip], script, style')) continue;
+        if (n.nodeType === 3) out.push(n.data); else for (const a of ['aria-label', 'placeholder', 'title', 'alt']) if (n.hasAttribute(a)) out.push(n.getAttribute(a));
+      }
+      return out;
+    });
+    real(await gaps(l)).forEach((s) => shown.push(where + ': ' + s));
+  };
+  const click = async (sel) => { await E.page.evaluate((s) => { const b = document.querySelector(s); if (!b) throw new Error('missing ' + s); b.click(); }, sel); await E.page.waitForTimeout(150); };
+  const close = async () => { await E.page.evaluate(() => { const b = document.querySelector('#modal-root [data-action="close-modal"]'); if (b) b.click(); }); await E.page.waitForTimeout(80); };
+  for (const v of ['overview', 'train', 'routines', 'progress', 'exercises', 'body', 'nutrition', 'tools', 'settings']) { await E.go(v); await grab(v); }
+  await click('[data-action="install-help"]'); await grab('install help'); await close();
+  await E.go('exercises'); await click('[data-action="new-exercise"]'); await grab('exercise form');
+  await click('[data-action="save-exercise"]'); await grab('exercise form error'); await close();
+  await E.go('exercises'); await click('[data-action="exercise-info"][data-id="barbell-bench-press"]'); await grab('exercise history'); await close();
+  await click('[data-action="exercise-info"][data-id="plank"]'); await grab('hold history'); await close();
+  await E.page.fill('#exercise-search', 'qqqq'); await E.page.waitForTimeout(150); await grab('empty search');
+  await E.go('routines'); await click('[data-action="new-routine"]'); await grab('routine form'); await close();
+  await E.go('progress'); await click('[data-action="session-detail"]'); await grab('session detail'); await close();
+  await E.go('train'); await click('[data-action="start-routine"]'); await grab('targets');
+  if (await E.page.$('[data-action="targets-start"]')) await click('[data-action="targets-start"]');
+  await click('[data-action="train-view"][data-mode="list"]'); await grab('workout list');
+  await click('[data-action="swap-ex"]'); await grab('swap'); await close();
+  await click('[data-action="train-view"][data-mode="focus"]'); await grab('workout focus');
+  await click('[data-action="finish-workout"]'); await grab('finish without sets'); await close();
+  ok('every phrase the app shows has a French translation, on every page and in the main dialogs', shown.length === 0, shown.length + ' missing: ' + shown.slice(0, 12).join(' | '));
+  await E.ctx.close();
+
+  // 2. Messages the screens above do not reach (errors, notices, form labels), read from the source.
+  const src = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const guideSrc = readFileSync(new URL('../exercise-guide.js', import.meta.url), 'utf8'), guide = guideSrc.slice(guideSrc.indexOf('function family('));
+  const un = (s) => s.replace(/\\(['"])/g, '$1').replace(/&amp;/g, '&');
+  const lits = [
+    ...[...src.matchAll(/(?:notify|confirm|errors\.push)\('((?:[^'\\]|\\.)+)'[,)]/g)].map((m) => m[1]),
+    ...[...src.matchAll(/[?:]'((?:[^'\\]|\\.)+[.!?])'(?=[,:)])/g)].map((m) => m[1]),
+    ...[...src.matchAll(/ (?:aria-label|placeholder)="([^"'+<>]+)"/g)].map((m) => m[1]),
+    ...[...src.matchAll(/<(?:label|h[1-4]|strong|small|p|button|th|dt|option|legend|em)(?: [^<>'+]*)?>([^<>'+{}]+)<\//g)].map((m) => m[1]),
+    // The guide panel's own labels and notes; its form cues, listed first in the file, stay English.
+    ...[...guide.matchAll(/"([A-Z][^"<>]*[.!?] ?)"/g)].map((m) => m[1]),
+    ...[...guide.matchAll(/>([A-Z][^<>'"]+)<\//g)].map((m) => m[1]),
+  ].map(un).filter((s) => !/[<>]/.test(s));
+  const unread = real(await gaps(lits));
+  ok('every message and label written whole in the source has a French translation', lits.length > 250 && unread.length === 0, lits.length + ' read, missing: ' + unread.slice(0, 12).join(' | '));
+
+  // 3. The French Body page, word for word.
+  await F.go('body');
+  const body = await F.page.evaluate(() => document.querySelector('#app-content').innerText.replace(/\s+/g, ' '));
+  ok('the French Body page has no English left, and one check-in is "1 entrée"', /Relevé le \d/.test(body) && /Poids : 80 kg/.test(body) && /Tour de taille 85 cm · Hanches 95 cm · Poitrine 100 cm · Zzname/.test(body) && /DERNIER TOUR DE HANCHES/i.test(body) && !/1 ?entrées|Logged|Waist|Hips|Chest|Derniers/i.test(body), body.slice(0, 700));
+  // 4. A form with two problems shows both in French; guides and cues are never touched.
+  const t2 = await F.page.evaluate(() => { const T = window.SetwiseI18n.tr; return { two: T('Age must be a whole number from 13 to 100. Body weight must be between 25 and 300 kg.'), half: T('Set 2 of 3. Lower slowly.'), start: T('Start slowly. Then speed up.'), tail: T('Waist 85 cm · '), head: T(' · Swap') }; });
+  ok('several messages in one string are translated together or not at all, and separators are kept', t2.two === "L'âge doit être un nombre entier de 13 à 100. Le poids doit être compris entre 25 et 300 kg." && t2.half === 'Set 2 of 3. Lower slowly.' && t2.start === 'Start slowly. Then speed up.' && t2.tail === 'Tour de taille 85 cm · ' && t2.head === ' · Remplacer', JSON.stringify(t2));
+  await F.go('exercises');
+  const cues = async (P) => P.page.evaluate(async () => { const out = {}; for (const id of ['pull-up', 'push-up', 'plank']) { const b = document.querySelector('[data-action="exercise-info"][data-id="' + id + '"]'); if (!b) continue; b.click(); await new Promise((r) => setTimeout(r, 200)); const ol = document.querySelector('#modal-root .form-steps'); out[id] = ol ? ol.innerText + '|' + ol.lang : ''; document.querySelector('#modal-root [data-action="close-modal"]').click(); } return out; });
+  const frCues = await cues(F);
+  const G = await open('en'); await G.go('exercises'); const enCues = await cues(G); await G.ctx.close();
+  ok('exercise guide steps are word for word the same in French and English, and marked as English', Object.keys(enCues).length === 3 && JSON.stringify(frCues) === JSON.stringify(enCues) && Object.values(frCues).every((x) => x.length > 20 && x.endsWith('|en')), JSON.stringify(frCues).slice(0, 300));
+  // 5. Names the app writes itself follow the language; the day label the plan logic reads stays English.
+  await F.go('overview');
+  await F.page.evaluate(() => { document.querySelector('.top-actions [data-action="start-empty"]').click(); }); await F.page.waitForTimeout(150);
+  const blank = await F.page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')).activeWorkout?.name);
+  ok('a blank workout started in French is named in French', blank === 'Séance du jour', blank);
+  await F.ctx.close();
+  // 6. English counts of one.
+  const O = await open('en'); await O.go('body');
+  const one = await O.page.evaluate(() => document.querySelector('#app-content').innerText.replace(/\s+/g, ' ')); await O.go('train');
+  await O.go('routines'); const rt = await O.page.evaluate(() => document.querySelector('#app-content').innerText.replace(/\s+/g, ' '));
+  ok('English says "1 entry" and "1 saved routine", not "1 entries"', /1 entry/.test(one) && !/1 ?entries/.test(one) && !/1 saved routines/.test(rt), one.slice(0, 200));
+  await O.ctx.close();
+}
+
 await browser.close();
 
 const failed = results.filter(r => !r.pass);
