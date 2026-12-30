@@ -35,6 +35,15 @@ jobs:
       # forbids republishing the dataset as a dataset repository.
       - name: Build exercise guides
         run: node tools/build-guides.mjs
+      # Stamp the commit SHA into the service worker so every deploy gets a
+      # fresh cache name automatically; a forgotten manual bump can no longer
+      # strand installed users on a stale shell. Locally sw.js stays unstamped
+      # and uses the "setwise-shell-dev" cache.
+      - name: Stamp service-worker cache version
+        run: |
+          sed -i "s/__SETWISE_BUILD__/${GITHUB_SHA::12}/" sw.js
+          grep -q "setwise-shell-" sw.js && ! grep -q "__SETWISE_BUILD__" sw.js
+          grep "const BUILD" sw.js
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
