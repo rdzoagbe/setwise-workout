@@ -1,4 +1,9 @@
-const CACHE = "setwise-shell-v43";
+// Cache versioning is automated: the GitHub Pages workflow stamps the commit
+// SHA over __SETWISE_BUILD__ before uploading, so every deploy gets a fresh
+// cache and no manual version bump can be forgotten. Locally (unstamped) the
+// cache is simply "setwise-shell-dev".
+const BUILD = "__SETWISE_BUILD__";
+const CACHE = "setwise-shell-" + (BUILD.startsWith("__") ? "dev" : BUILD);
 
 // Required shell. cache.addAll() is atomic: if any one of these fails, install
 // rejects and the app gets NO offline support at all. Keep this list to files
