@@ -1979,7 +1979,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   }
 }
 
-// ---------- 34. Progress photos (IndexedDB, on this device only) ----------
+// ---------- 34. Progress photos (IndexedDB, on this device, in backups) ----------
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
   const page = await ctx.newPage();
@@ -2021,7 +2021,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   await page.waitForSelector('#photo-panel');
   await page.waitForTimeout(300);
   ok('the Body page shows an empty progress photos panel', /No photos yet/.test(await page.textContent('#photo-grid')));
-  ok('the photos panel says photos stay on this device and are not in backups', /stay on this device only and are not in backups/.test(await page.textContent('#photo-panel')));
+  ok('the photos panel says photos stay on this device and are in backups', /stay on this device and are included in your backup file/.test(await page.textContent('#photo-panel')));
   const reqs = []; const onReq = (r) => reqs.push(r.url()); page.on('request', onReq);
   await page.fill('#photo-date', '2026-11-01');
   await page.setInputFiles('#photo-file', { name: 'big.png', mimeType: 'image/png', buffer: png });
@@ -2805,9 +2805,9 @@ const contrastFailures = (page) => page.evaluate(() => {
   await choose(file);
   const preview = await page.evaluate(() => ({ title: document.querySelector('.modal-head h2')?.textContent, rows: [...document.querySelectorAll('.import-row')].map((r) => r.innerText.replace(/\s+/g, ' ').trim()), warn: !!document.querySelector('.import-warn'), replace: document.querySelector('.import-replace')?.innerText.replace(/\s+/g, ' ') }));
   ok('importing shows a preview before anything is replaced', preview.title === 'Restore this backup?' && (await db()).workouts[0].id === 'z', JSON.stringify(preview));
-  ok('the preview lists what the backup holds, with its date range', preview.rows.some((r) => r.startsWith('Backup made')) && preview.rows.includes('Workouts 2 Nov 2, 2026 – Dec 1, 2026') && preview.rows.includes('Routines 1') && preview.rows.includes('Custom exercises 1') && preview.rows.includes('Body measurements 1'), JSON.stringify(preview.rows));
+  ok('the preview lists what the backup holds, with its date range', preview.rows.some((r) => r.startsWith('Backup made')) && preview.rows.includes('Workouts 2 Nov 2, 2026 – Dec 1, 2026') && preview.rows.includes('Routines 1') && preview.rows.includes('Custom exercises 1') && preview.rows.includes('Body measurements 1') && preview.rows.includes('Progress photos 0'), JSON.stringify(preview.rows));
   ok('a clean backup shows no warning about unreadable records', !preview.warn);
-  ok('the preview says what this browser holds now, and that photos are untouched', /This browser now has 1 workout and 1 routine\./.test(preview.replace) && /Progress photos are stored separately/.test(preview.replace) && !/newer than anything/.test(preview.replace), preview.replace);
+  ok('the preview says what this browser holds now, and that backup photos replace current ones', /This browser now has 1 workout and 1 routine\./.test(preview.replace) && /Progress photos in this backup will replace the photos in this browser\./.test(preview.replace) && !/newer than anything/.test(preview.replace), preview.replace);
   await page.click('[data-action="confirm-import"]'); await page.waitForTimeout(200);
   let d = await db();
   ok('confirming restores the backup exactly', JSON.stringify(d.workouts) === JSON.stringify(original.workouts) && JSON.stringify(d.measurements) === JSON.stringify(original.measurements) && JSON.stringify(d.customExercises) === JSON.stringify(original.customExercises) && d.preferences.unit === 'lb' && d.preferences.restSeconds === 120);
@@ -2856,8 +2856,17 @@ const contrastFailures = (page) => page.evaluate(() => {
   await choose('{ not json');
   ok('a file that is not JSON is refused with the same plain message', /This file is not a Setwise backup/.test(await toast()));
   await page.waitForTimeout(3500);
-  await choose(Buffer.alloc(26 * 1024 * 1024, 32));
-  ok('a file over 25 MB is refused before it is read', /too large to be a Setwise backup/.test(await toast()));
+  { // Playwright refuses in-memory buffers over 50 MB, so use a real file.
+    const fs2 = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+    const big = path.join(os.tmpdir(), 'setwise-too-big-backup.json');
+    fs2.writeFileSync(big, Buffer.alloc(65 * 1024 * 1024, 32));
+    await go('settings');
+    const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-action="import-data"]')]);
+    await fc.setFiles(big);
+    await page.waitForTimeout(250);
+    fs2.unlinkSync(big);
+  }
+  ok('a file over 64 MB is refused before it is read', /too large to be a Setwise backup/.test(await toast()));
   await choose(base({ measurements: 'oops' }));
   ok('a backup whose lists are damaged is refused', /damaged and cannot be restored/.test(await toast()));
   ok('refused files change nothing', JSON.stringify(await db()) === before);
@@ -3499,6 +3508,165 @@ const contrastFailures = (page) => page.evaluate(() => {
   await O.go('routines'); const rt = await O.page.evaluate(() => document.querySelector('#app-content').innerText.replace(/\s+/g, ' '));
   ok('English says "1 entry" and "1 saved routine", not "1 entries"', /1 entry/.test(one) && !/1 ?entries/.test(one) && !/1 saved routines/.test(rt), one.slice(0, 200));
   await O.ctx.close();
+}
+
+// ---------- 46. Phase 1 data protection: migration, recovered download, photo backup, debounced saves ----------
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  page.on('dialog', (d) => d.accept());
+  await page.route('https://raw.githubusercontent.com/**', (r) => r.abort());
+  // Count whole-database writes so debouncing is observable from outside.
+  await page.addInitScript(() => {
+    window.__dbWrites = 0;
+    const orig = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (k === 'setwise-personal-v1') window.__dbWrites++; return orig.call(this, k, v); };
+  });
+  await page.goto(BASE + '/app.html');
+  const seedRaw = async (raw) => { await page.evaluate((r) => { localStorage.removeItem('setwise-personal-v1-recovered'); localStorage.setItem('setwise-personal-v1', r); }, raw); await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(200); };
+  const seed = (data) => seedRaw(JSON.stringify(data));
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')));
+  const go = async (v) => { await page.evaluate((v) => document.querySelector('[data-view="' + v + '"]').click(), v); await page.waitForTimeout(200); };
+  const toast = () => page.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | '));
+  const photoCount = () => page.evaluate(() => new Promise((res) => { const r = indexedDB.open('setwise-photos', 1); r.onupgradeneeded = () => r.result.createObjectStore('photos', { keyPath: 'id' }); r.onsuccess = () => { const q = r.result.transaction('photos').objectStore('photos').count(); q.onsuccess = () => { r.result.close(); res(q.result); }; }; }));
+  const choose = async (payload) => {
+    await go('settings');
+    const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-action="import-data"]')]);
+    await fc.setFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(typeof payload === 'string' ? payload : JSON.stringify(payload)) });
+    await page.waitForTimeout(300);
+  };
+  const base = (over = {}) => ({ version: 1, routines: [], customExercises: [], measurements: [], workouts: [], activeWorkout: null, preferences: { unit: 'kg', onboardedAt: 'x', trainView: 'list' }, ...over });
+  const workout = { id: 'w1', name: 'Leg Day', date: '2026-11-01', startedAt: '2026-11-01T09:00:00Z', endedAt: '2026-11-01T10:00:00Z', duration: 60, notes: '', exercises: [] };
+
+  // Migration: version 1 data without a nutrition list loads, and the next
+  // save writes version 2 with every list present and the log intact.
+  await seed(base({ workouts: [workout] }));
+  ok('version 1 data loads after migration', /Leg Day/.test(await page.textContent('#app-content')));
+  await go('settings');
+  await page.click('[data-unit="lb"]'); await page.waitForTimeout(400);
+  let d = await stored();
+  ok('the next save writes version 2, adds the missing lists and keeps the log', d.version === 2 && Array.isArray(d.nutrition) && d.workouts.length === 1 && d.workouts[0].name === 'Leg Day' && d.preferences.unit === 'lb', JSON.stringify({ v: d.version, nutrition: d.nutrition, unit: d.preferences.unit }));
+  ok('migrating valid data preserves nothing aside', await page.evaluate(() => localStorage.getItem('setwise-personal-v1-recovered')) === null);
+  // Version 2 data (what the app now writes) loads as itself.
+  await seed({ ...base({ workouts: [workout] }), version: 2, nutrition: [{ id: 'n1', date: '2026-11-01', label: '', calories: 100, protein: 0, carbs: 0, fat: 0, water: 0 }] });
+  await go('settings'); await page.click('[data-unit="lb"]'); await page.waitForTimeout(400);
+  d = await stored();
+  ok('version 2 data loads and stays version 2', d.version === 2 && d.nutrition.length === 1 && d.workouts.length === 1);
+
+  // Future-version and unreadable data: preserved, no storage key shown, and
+  // Settings offers the preserved copy as a download of the exact bytes.
+  for (const [label, payload] of [
+    ['future version', JSON.stringify({ version: 99, workouts: [{ id: 'w9', name: 'Precious Session' }] })],
+    ['unreadable', '{this is not json'],
+  ]) {
+    await seedRaw(payload);
+    const t = await toast();
+    ok(`[${label}] the warning offers a download instead of naming a storage key`, /could not read/i.test(t) && /download it in Settings/.test(t) && !/setwise-personal-v1/.test(t), t.slice(0, 120));
+    await go('settings');
+    const btn = await page.$('[data-action="download-recovered"]');
+    ok(`[${label}] Settings offers "Download recovered data"`, !!btn && /Download recovered data/.test(await btn.textContent()));
+    const [dl] = await Promise.all([page.waitForEvent('download'), btn.click()]);
+    const body = readFileSync(await dl.path(), 'utf8');
+    ok(`[${label}] the download is the preserved data, byte for byte`, body === payload && /^setwise-recovered-data-\d{4}-\d{2}-\d{2}\.json$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+    ok(`[${label}] downloading does not delete the preserved copy`, await page.evaluate(() => localStorage.getItem('setwise-personal-v1-recovered')) === payload);
+  }
+
+  // Photo backup round-trip: add a photo, export, delete it, restore.
+  await seed(base({ workouts: [workout] }));
+  const pngB64 = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 300; c.height = 400; c.getContext('2d').fillRect(0, 0, 300, 400); return c.toDataURL('image/png').split(',')[1]; });
+  await go('body');
+  await page.fill('#photo-date', '2026-11-15');
+  await page.setInputFiles('#photo-file', { name: 'p.png', mimeType: 'image/png', buffer: Buffer.from(pngB64, 'base64') });
+  await page.click('#photo-form [type="submit"]');
+  await page.waitForFunction(() => document.querySelectorAll('#photo-grid img').length === 1);
+  await go('settings');
+  const [bdl] = await Promise.all([page.waitForEvent('download'), page.click('[data-action="export-data"]')]);
+  const backup = JSON.parse(readFileSync(await bdl.path(), 'utf8'));
+  ok('the backup file includes progress photos as data URLs', backup.version === 2 && Array.isArray(backup.photos) && backup.photos.length === 1 && backup.photos[0].date === '2026-11-15' && /^data:image\/jpeg;base64,/.test(backup.photos[0].data), JSON.stringify(backup.photos?.map((x) => [x.date, x.data.slice(0, 23)])));
+  ok('photos are not copied into the stored log itself', !('photos' in (await stored())));
+  await go('body');
+  await page.click('[data-action="photo-delete"]');
+  await page.waitForFunction(() => document.querySelectorAll('#photo-grid img').length === 0);
+  ok('the photo is gone before the restore', (await photoCount()) === 0);
+  await choose(backup);
+  const rows = await page.evaluate(() => [...document.querySelectorAll('.import-row')].map((r) => r.innerText.replace(/\s+/g, ' ').trim()));
+  ok('the restore preview counts the photos in the backup', rows.includes('Progress photos 1'), JSON.stringify(rows));
+  await page.click('[data-action="confirm-import"]'); await page.waitForTimeout(500);
+  ok('restoring writes the photos back to IndexedDB', (await photoCount()) === 1);
+  await go('body');
+  await page.waitForFunction(() => document.querySelectorAll('#photo-grid img').length === 1);
+  ok('the restored photo displays with its date', /Nov/.test(await page.textContent('#photo-grid .photo-date')));
+
+  // A pre-Phase-1 backup (version 1, no photos field, as the old build
+  // exported) restores into the new build and leaves current photos alone.
+  const oldBackup = { version: 1, routines: [], customExercises: [], measurements: [], nutrition: [], activeWorkout: null, workouts: [{ ...workout, id: 'old1', name: 'Old Backup Session' }], preferences: { unit: 'kg', onboardedAt: 'x' }, exportedAt: '2026-12-01T10:00:00.000Z' };
+  await choose(oldBackup);
+  const rep = await page.textContent('.import-replace');
+  ok('a pre-Phase-1 backup preview says current photos are not changed', /This backup has no progress photos, so the photos in this browser are not changed\./.test(rep), rep);
+  await page.click('[data-action="confirm-import"]'); await page.waitForTimeout(500);
+  d = await stored();
+  ok('a pre-Phase-1 backup restores and is stored as version 2', d.version === 2 && d.workouts[0].name === 'Old Backup Session' && (await photoCount()) === 1);
+
+  // A damaged photo in a backup is counted and left out, like other records.
+  const mixed = { ...backup, photos: [backup.photos[0], { id: 'bad', date: '2026-11-16', data: 'not-a-data-url' }, { id: backup.photos[0].id, date: '2026-11-17', data: backup.photos[0].data }] };
+  await choose(mixed);
+  const warn = await page.evaluate(() => document.querySelector('.import-warn')?.textContent || '');
+  ok('unreadable or duplicate photos are listed before importing', /2 progress photos will be left out/.test(warn), warn);
+  await page.click('[data-action="confirm-import"]'); await page.waitForTimeout(500);
+  ok('only the readable photo is restored', (await photoCount()) === 1);
+
+  // Debounced saves: typing (which does not re-render) coalesces into one
+  // trailing write with the final state, and hiding/closing the page
+  // flushes anything pending immediately.
+  await seed(base({ activeWorkout: { id: 'a', name: 'W', date: '2026-12-10', startedAt: '2026-12-10T09:30:00Z', notes: '', exercises: [] } }));
+  await go('train'); await page.waitForTimeout(300);
+  const typeNotes = (values) => page.evaluate((values) => { const n = document.querySelector('#workout-notes'); for (const v of values) { n.value = v; n.dispatchEvent(new Event('input', { bubbles: true })); } }, values);
+  const storedNotes = () => page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')).activeWorkout.notes);
+  await page.evaluate(() => { window.__dbWrites = 0; });
+  await typeNotes(['a', 'ab', 'abc', 'abcd']);
+  const during = { writes: await page.evaluate(() => window.__dbWrites), notes: await storedNotes() };
+  ok('rapid typing writes once immediately and coalesces the rest', during.writes === 1 && during.notes === 'a', JSON.stringify(during));
+  await page.waitForTimeout(450);
+  const after = { writes: await page.evaluate(() => window.__dbWrites), notes: await storedNotes() };
+  ok('the coalesced save lands with the final state', after.writes === 2 && after.notes === 'abcd', JSON.stringify(after));
+  await typeNotes(['abcde', 'abcdef']);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  ok('pagehide flushes a pending save at once', (await storedNotes()) === 'abcdef', await storedNotes());
+  await page.waitForTimeout(300);
+  await typeNotes(['x', 'xy']);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  ok('hiding the page flushes a pending save at once', (await storedNotes()) === 'xy', await storedNotes());
+  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+
+  // Early quota warning: a log approaching the localStorage limit warns on
+  // save, before a save actually fails.
+  await seed(base({ workouts: [{ ...workout, notes: 'x'.repeat(3600000) }] }));
+  await go('settings');
+  await page.click('[data-unit="lb"]'); await page.waitForTimeout(300);
+  ok('a log approaching the storage limit warns early to export a backup', /getting large for this browser\. Export a backup soon\./.test(await toast()), (await toast()).slice(0, 120));
+  ok('phase 1 data protection causes no page errors', errs.length === 0, errs.join(' | '));
+  await ctx.close();
+
+  // French: recovered download, backup copy and photo copy are translated.
+  const fctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR', acceptDownloads: true });
+  const fpage = await fctx.newPage();
+  await fpage.route('https://raw.githubusercontent.com/**', (r) => r.abort());
+  await fpage.goto(BASE + '/app.html');
+  await fpage.evaluate(() => localStorage.setItem('setwise-personal-v1', JSON.stringify({ version: 99, workouts: [] })));
+  await fpage.reload({ waitUntil: 'networkidle' }); await fpage.waitForTimeout(300);
+  const ftoast = await fpage.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | '));
+  ok('the recovery warning is in French and names no storage key', /n'a pas pu lire vos données/.test(ftoast) && /télécharger dans Réglages et sauvegarde/.test(ftoast) && !/setwise-personal/.test(ftoast), ftoast.slice(0, 140));
+  await fpage.evaluate(() => document.querySelector('[data-view="settings"]').click()); await fpage.waitForTimeout(300);
+  const fsettings = await fpage.evaluate(() => document.querySelector('#app-content').innerText.replace(/\s+/g, ' '));
+  ok('Settings offers the recovered download and photo backup in French', /Télécharger les données récupérées/.test(fsettings) && /photos de progression au format JSON/.test(fsettings), fsettings.slice(0, 300));
+  await fpage.evaluate(() => document.querySelector('[data-view="body"]').click()); await fpage.waitForTimeout(400);
+  const fphoto = await fpage.evaluate(() => document.querySelector('#photo-panel')?.innerText.replace(/\s+/g, ' ') || '');
+  ok('the photos panel explains backups in French', /incluses dans votre fichier de sauvegarde/.test(fphoto), fphoto.slice(0, 200));
+  await fctx.close();
 }
 
 await browser.close();
