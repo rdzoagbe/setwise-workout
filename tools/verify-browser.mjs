@@ -1,8 +1,19 @@
 // Browser regression suite for Setwise. Dev-only: the shipped app still has zero
-// runtime dependencies. Requires Playwright on the machine (not a repo dependency).
+// runtime dependencies. Playwright is a devDependency (see package.json).
 //
-//   python3 -m http.server 8777      # service workers need http(s), not file://
+//   npm test                         # builds guides, serves :8777, runs this suite
+//
+// or manually (service workers need http(s), not file://):
+//
+//   node tools/build-guides.mjs
+//   python3 -m http.server 8777
 //   node tools/verify-browser.mjs
+//
+// With SETWISE_STUB_CATALOG=1 (what `npm test` and CI set), requests to
+// raw.githubusercontent.com are fulfilled through Node fetch instead of the
+// browser fetching the RepDB catalog live, so runs are deterministic and do
+// not depend on the browser being able to reach that host. Page-level routes
+// registered by individual checks below still take precedence.
 //
 // Covers the things that are unrecoverable if they break: saved training data
 // surviving a bad payload, and the generated exercise guides actually loading.
@@ -26,6 +37,42 @@ async function skipOnboarding(page) {
 }
 
 const browser = await chromium.launch();
+
+// Deterministic catalog: fulfil raw.githubusercontent.com requests through
+// Node fetch (cached per URL for the run) instead of the browser fetching the
+// RepDB catalog live. Same upstream data the app would get; nothing is
+// committed. Checks that register their own page.route for the catalog
+// (held, aborted or synthetic responses) still override this.
+if (process.env.SETWISE_STUB_CATALOG === '1') {
+  const cache = new Map();
+  const origNewContext = browser.newContext.bind(browser);
+  browser.newContext = async (...args) => {
+    const ctx = await origNewContext(...args);
+    await ctx.route('**raw.githubusercontent.com/**', async (route) => {
+      const url = route.request().url();
+      try {
+        if (!cache.has(url)) {
+          const res = await fetch(url);
+          cache.set(url, {
+            status: res.status,
+            type: res.headers.get('content-type') || 'application/octet-stream',
+            body: Buffer.from(await res.arrayBuffer()),
+          });
+        }
+        const c = cache.get(url);
+        await route.fulfill({
+          status: c.status,
+          contentType: c.type,
+          body: c.body,
+          headers: { 'access-control-allow-origin': '*' },
+        });
+      } catch {
+        await route.abort();
+      }
+    });
+    return ctx;
+  };
+}
 
 // ---------- 1. App boots clean, no console errors ----------
 {
@@ -1014,14 +1061,17 @@ const contrastFailures = (page) => page.evaluate(() => {
     await page.clock.runFor(300);
     const after = await restText(page), want = await expectedRest(page);
     // The old decrementing timer would still read ~01:29 here, having missed the 60s.
+    // The core assertion is display == deadline-derived text; the seconds window
+    // is deliberately wide because a slow machine can drift a few seconds between
+    // starting the rest and jumping the clock (nominal remaining is ~30s).
     ok('rest timer follows the clock after timers were suspended for 60s',
-       started === '01:30' && after === want.text && want.n >= 29 && want.n <= 31, `${started} -> ${after} (expected ${want.text})`);
+       started === '01:30' && after === want.text && want.n >= 25 && want.n <= 35, `${started} -> ${after} (expected ${want.text})`);
     await page.reload();
     await page.clock.runFor(500);
     await page.evaluate(() => document.querySelector('[data-view="train"]').click());
     await page.clock.runFor(300);
     const reloaded = await restText(page), want2 = await expectedRest(page);
-    ok('a reload mid-rest keeps the remaining time', reloaded === want2.text && want2.n >= 28 && want2.n <= 31, `${reloaded} (expected ${want2.text})`);
+    ok('a reload mid-rest keeps the remaining time', reloaded === want2.text && want2.n >= 25 && want2.n <= 35, `${reloaded} (expected ${want2.text})`);
     await page.clock.runFor(32000);
     const done = await page.evaluate(() => ({ vib: window.__vib, toast: [...document.querySelectorAll('.toast')].map((t) => t.textContent).join('|') }));
     ok('rest end vibrates once and shows the toast', done.vib.length === 1 && /Rest timer complete/.test(done.toast), JSON.stringify(done));

@@ -1,0 +1,1 @@
+{"description":"Setwise — free personal strength-training app. Static site, zero runtime dependencies; this package.json exists only for the dev test tooling.","devDependencies":{"playwright":"1.66.1"},"engines":{"node":">=20"},"name":"setwise","private":true,"scripts":{"build:guides":"node tools/build-guides.mjs","test":"node tools/run-tests.mjs"},"version":"0.0.0"}

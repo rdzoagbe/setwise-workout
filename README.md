@@ -38,7 +38,19 @@ The manifest includes app icons and standalone display settings. After the first
 2. In **Settings → Pages**, choose **GitHub Actions** as the build and deployment source.
 3. Push to the `main` branch. The included workflow deploys the app to GitHub Pages.
 
-The app needs no API key, database, or account, and ships with zero runtime dependencies. The only build step is `node tools/build-guides.mjs`, which the workflow runs to fetch the exercise guides into the deployed artifact; it needs Node and no npm packages.
+The app needs no API key, database, or account, and ships with zero runtime dependencies. The only build step is `node tools/build-guides.mjs`, which the workflow runs to fetch the exercise guides into the deployed artifact; it needs Node and no npm packages. The workflow also stamps the commit SHA into `sw.js` (`__SETWISE_BUILD__`), so every deploy gets a fresh service-worker cache automatically — there is no manual cache version to bump. Unstamped local copies use a `setwise-shell-dev` cache.
+
+## Tests
+
+The browser regression suite (`tools/verify-browser.mjs`, 556 checks) runs in CI on every pull request. To run it locally from a fresh clone:
+
+```bash
+npm install                      # once: Playwright, a devDependency only
+npx playwright install chromium  # once: matching browser build
+npm test
+```
+
+`npm test` builds the exercise guides, serves the folder on `http://localhost:8777`, runs the suite, and tears the server down. During the run the RepDB catalog is fulfilled through Node instead of the browser fetching `raw.githubusercontent.com` live (`SETWISE_STUB_CATALOG=1`), so results do not depend on that host being reachable from the browser; no dataset content is committed. The shipped app itself still has zero runtime dependencies — `package.json` exists only for this dev tooling.
 
 ## Privacy and backups
 
