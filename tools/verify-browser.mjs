@@ -631,7 +631,7 @@ for (const [label, payload] of [
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
   await page.route('**/RepDB/exercise-dataset/main/exercises.json', async (route) => {
-    await new Promise((r) => setTimeout(r, 1800));
+    await new Promise((r) => setTimeout(r, 4000));
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ exercises: [] }) });
   });
   await page.goto(BASE + '/app.html', { waitUntil: 'domcontentloaded' });
@@ -648,7 +648,7 @@ for (const [label, payload] of [
     return { kind: scene.dataset.mediaKind, h: Math.round(r.height), stepsTop: Math.round(steps.top) };
   });
   const before = await rect();
-  await page.waitForTimeout(2200);
+  await page.waitForFunction(() => document.querySelector('[data-movement-scene]')?.dataset.mediaKind === 'empty', null, { timeout: 9000 });
   const after = await rect();
   ok('the guide hydrates from "loading" to "empty" with nothing below it moving',
      before.kind === 'loading' && after.kind === 'empty' && before.h === after.h && before.stepsTop === after.stepsTop,
@@ -1088,7 +1088,7 @@ const contrastFailures = (page) => page.evaluate(() => {
     for (const theme of ['dark', 'light']) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
       await page.clock.runFor(400);
-      await new Promise((r) => setTimeout(r, 400)); // CSS colour transitions run on real time, not the fake clock
+      await new Promise((r) => setTimeout(r, 900)); // CSS colour transitions run on real time, not the fake clock
       const f = await contrastFailures(page);
       ok(`workout summary passes WCAG AA in the ${theme} theme`, f.length === 0, f.slice(0, 4).join(' | ') || 'all text passes');
     }

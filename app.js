@@ -806,7 +806,7 @@ const applyTheme = t => { document.documentElement.setAttribute('data-theme', t 
   // phone, so a decrementing counter drifts or stops exactly when nobody is looking.
   // The deadline is also stored on the active workout, so a reload keeps the timer.
   function restRemaining(){return restEndsAt?Math.max(0,Math.ceil((restEndsAt-Date.now())/1000)):restLeft;}
-  function setRestDeadline(t){restEndsAt=t;if(db.activeWorkout){db.activeWorkout.restEndsAt=t||null;save();}}
+  function setRestDeadline(t){restEndsAt=t;if(db.activeWorkout){db.activeWorkout.restEndsAt=t||null;save();flushSave();}}
   function restTick(){if(!restTimer)return;restLeft=restRemaining();restUpdate();if(!restLeft){stopRest();restDone();}}
   function stopRest(){clearInterval(restTimer);restTimer=null;if(restEndsAt)setRestDeadline(0);}
   function pauseRest(){if(!restTimer)return;restLeft=restRemaining();stopRest();restUpdate();}
