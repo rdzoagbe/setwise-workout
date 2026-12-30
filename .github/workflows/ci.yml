@@ -2,7 +2,8 @@ name: CI
 
 # The deploy workflow only runs on pushes to main, so without this the exercise-guide
 # generator would first be exercised at deploy time -- where a failure breaks the
-# published site instead of a pull request. This runs the same build on every PR.
+# published site instead of a pull request. This runs the same build on every PR,
+# plus the full browser regression suite (tools/verify-browser.mjs via npm test).
 
 on:
   pull_request:
@@ -16,6 +17,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -27,7 +29,7 @@ jobs:
 
       - name: Check JavaScript syntax
         run: |
-          for file in app.js exercise-guide.js sw.js; do
+          for file in app.js exercise-guide.js sw.js i18n.js i18n-fr.js; do
             node --check "$file"
             echo "  ok  $file"
           done
@@ -101,3 +103,26 @@ jobs:
             console.log("  ok  missing guide bundle is guarded against");
           '
           mv /tmp/guides.js bundled-guides.js
+
+      # Full browser regression suite. Playwright is a devDependency only; the
+      # shipped app keeps zero runtime dependencies. npm test serves the repo
+      # on :8777 and runs tools/verify-browser.mjs with the RepDB catalog
+      # stubbed through Node (SETWISE_STUB_CATALOG=1), so the suite does not
+      # depend on the browser reaching raw.githubusercontent.com live.
+      # Guides were already built above, hence SETWISE_SKIP_GUIDE_BUILD=1.
+      - name: Install dev dependencies
+        run: npm ci
+
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser regression suite
+        env:
+          SETWISE_SKIP_GUIDE_BUILD: '1'
+        run: npm test
