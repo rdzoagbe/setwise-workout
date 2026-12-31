@@ -1,15 +1,34 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" id="theme-color-meta" content="#0e1310">
-  <meta name="description" content="Setwise is a free strength training log that runs in your browser and installs on your phone. Plan routines, log sets, track progress. No account, and your training data never leaves your device.">
-  <title>Setwise — a free, private strength training log</title>
+  <meta name="description" content="Setwise est un carnet d'entraînement gratuit et privé qui vit sur votre téléphone. Planifiez vos séances, notez vos séries, suivez vos progrès. Sans compte, sans abonnement, sans suivi : vos données ne quittent jamais votre appareil.">
+  <title data-title-fr="Setwise — planifiez, notez et progressez. En privé." data-title-en="Setwise — plan, log and progress. Privately.">Setwise — planifiez, notez et progressez. En privé.</title>
+  <link rel="canonical" href="https://rdzoagbe.github.io/setwise-workout/">
+  <link rel="alternate" hreflang="fr" href="https://rdzoagbe.github.io/setwise-workout/">
+  <link rel="alternate" hreflang="en" href="https://rdzoagbe.github.io/setwise-workout/">
+  <link rel="alternate" hreflang="x-default" href="https://rdzoagbe.github.io/setwise-workout/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Setwise">
+  <meta property="og:title" content="Setwise — planifiez, notez et progressez. En privé.">
+  <meta property="og:description" content="Carnet d'entraînement gratuit, sans compte et sans suivi. Vos programmes, vos séries et vos progrès restent sur votre téléphone.">
+  <meta property="og:url" content="https://rdzoagbe.github.io/setwise-workout/">
+  <meta property="og:image" content="https://rdzoagbe.github.io/setwise-workout/icon-512.png">
+  <meta property="og:locale" content="fr_FR">
+  <meta property="og:locale:alternate" content="en_GB">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Setwise — planifiez, notez et progressez. En privé.">
+  <meta name="twitter:description" content="Carnet d'entraînement gratuit, sans compte et sans suivi. Vos données restent sur votre téléphone.">
+  <meta name="twitter:image" content="https://rdzoagbe.github.io/setwise-workout/icon-512.png">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Setwise","applicationCategory":"HealthApplication","operatingSystem":"Web, Android, iOS","url":"https://rdzoagbe.github.io/setwise-workout/","inLanguage":["fr","en"],"description":"Carnet d'entraînement gratuit et privé : programmes, séries, progrès et photos, sans compte, stockés uniquement sur l'appareil.","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}
+  </script>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-  <script>/* In a browser this page always shows, so everyone can see it and press Start now.
+  <script>/* In a browser this page always shows, so everyone can see it and press Start.
      Only the INSTALLED app skips it: older installs still launch the old start URL "./",
      and opening a marketing page every time you launch an app would be wrong. That case
      is detected by display-mode (standalone) plus stored data, before first paint.
@@ -25,95 +44,191 @@
   <link rel="stylesheet" href="./landing.css">
 </head>
 <body class="landing">
+  <a class="lp-skip" href="#contenu" data-i18n="skip">Aller au contenu</a>
   <header class="lp-header">
-    <a class="lp-brand" href="./" aria-label="Setwise home">
+    <a class="lp-brand" href="./" aria-label="Setwise">
       <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M7 10h3v12H7zM22 10h3v12h-3zM10 14h12v4H10zM4 12h3v8H4zM25 12h3v8h-3z" fill="currentColor"/></svg></span>
       <strong>setwise</strong>
     </a>
-    <a class="button button-secondary button-small" href="./app.html">Open the app</a>
+    <div class="lp-header-actions">
+      <div class="lp-lang" role="group" aria-label="Langue / Language">
+        <button type="button" data-lang-btn="fr" lang="fr" aria-pressed="true">FR</button>
+        <button type="button" data-lang-btn="en" lang="en" aria-pressed="false">EN</button>
+      </div>
+      <a class="button button-secondary button-small" href="./app.html" data-i18n="open-app">Ouvrir l'app</a>
+    </div>
   </header>
 
-  <main>
+  <main id="contenu">
+    <div class="lp-returning" data-returning hidden>
+      <div>
+        <strong data-i18n="returning-title">Setwise est déjà sur cet appareil.</strong>
+        <span data-i18n="returning-text">Votre profil et votre historique sont ici. Ouvrez l'app pour reprendre où vous en étiez.</span>
+      </div>
+      <a class="button button-primary button-small" href="./app.html" data-i18n="open-app">Ouvrir l'app</a>
+    </div>
+
     <section class="lp-hero">
       <div class="lp-hero-copy">
-        <p class="eyebrow"><i class="dot"></i>FREE STRENGTH TRAINING LOG</p>
-        <h1>Plan, log and progress your lifts. Privately.</h1>
-        <p class="lp-lead">Setwise runs in your browser and installs on your phone like an app. No account, no subscription, and your training history never leaves your device.</p>
+        <p class="eyebrow"><i class="dot"></i><span data-i18n="hero-eyebrow">CARNET D'ENTRAÎNEMENT GRATUIT</span></p>
+        <h1 data-i18n="hero-title">Planifiez, notez et progressez. En privé.</h1>
+        <p class="lp-lead" data-i18n="hero-lead">Setwise est un carnet d'entraînement gratuit qui vit sur votre téléphone : vos programmes, vos séries, vos progrès — sans compte, sans abonnement, sans suivi.</p>
         <div class="lp-cta">
-          <a class="button button-primary" href="./app.html?setup=1" data-start-now>Start now — create your profile</a>
-          <a class="button button-secondary" href="#features">See what's inside</a>
+          <a class="button button-primary" href="./app.html?setup=1" data-start-now data-i18n="cta-start">Commencer — créer mon profil</a>
+          <a class="button button-secondary" href="#comment" data-i18n="cta-how">Voir comment ça marche</a>
         </div>
-        <p class="lp-note">Create your profile in six quick questions (about you, your level, goal, equipment and schedule) and get a starting plan. No sign-up or password: your profile is stored only on this device.</p>
+        <p class="lp-restore"><a href="./app.html?restore=1" data-i18n="cta-restore">J'ai déjà Setwise — restaurer une sauvegarde</a></p>
+        <ul class="lp-trust">
+          <li data-i18n="trust-free">Gratuit, sans paywall</li>
+          <li data-i18n="trust-account">Sans compte</li>
+          <li data-i18n="trust-offline">Fonctionne hors ligne</li>
+          <li data-i18n="trust-ads">Aucune pub, aucun suivi</li>
+        </ul>
       </div>
 
-      <!-- Product visual: plain HTML and CSS, deliberately no third-party imagery. -->
+      <!-- Product visual drawn from the real session screen (focused workout
+           view): same layout, labels and numbers a tester sees. HTML/CSS only,
+           no third-party imagery and no fake screenshot. -->
       <div class="lp-mock" aria-hidden="true">
         <div class="lp-mock-head">
-          <span class="lp-live"><i></i>Live session</span><span class="lp-clock">24:18</span>
+          <span data-i18n="mock-today">Aujourd'hui · Jour A</span><span class="lp-clock">24:18</span>
         </div>
         <div class="lp-mock-card">
-          <div class="lp-mock-title"><strong>Barbell Bench Press</strong><small>Chest · 4 × 6 reps · last time 80 kg</small></div>
-          <div class="lp-mock-row lp-mock-labels"><span>SET</span><span>LOAD</span><span>REPS</span><span>RPE</span><span></span></div>
-          <div class="lp-mock-row is-done"><span>W</span><span>40</span><span>8</span><span>—</span><span class="lp-tick">✓</span></div>
-          <div class="lp-mock-row is-done"><span>01</span><span>82.5</span><span>6</span><span>7</span><span class="lp-tick">✓</span></div>
-          <div class="lp-mock-row is-done"><span>02</span><span>82.5</span><span>6</span><span>8</span><span class="lp-tick">✓</span></div>
-          <div class="lp-mock-row"><span>03</span><span>82.5</span><span>6</span><span>—</span><span class="lp-box"></span></div>
+          <div class="lp-mock-title"><strong>Barbell Bench Press</strong><small data-i18n="mock-sub">Exercice 1 sur 4 · Poussée</small></div>
+          <div class="lp-mock-row lp-mock-labels"><span data-i18n="mock-set">Série</span><span>kg</span><span data-i18n="mock-reps">Répét.</span><span></span></div>
+          <div class="lp-mock-row is-done"><span>1</span><span>60</span><span>8</span><span class="lp-tick">✓</span></div>
+          <div class="lp-mock-row is-done"><span>2</span><span>62,5</span><span>8</span><span class="lp-tick">✓</span></div>
+          <div class="lp-mock-row is-current"><span>3</span><span>62,5</span><span>8</span><span class="lp-box"></span></div>
+          <div class="lp-mock-row"><span>4</span><span>60</span><span>7</span><span class="lp-box"></span></div>
+          <p class="lp-mock-last"><span data-i18n="mock-last">La dernière fois :</span> 60 kg × 8 · 8 · 7 · 6</p>
         </div>
-        <div class="lp-mock-rest"><span>Rest</span><strong>1:42</strong><small>of 2:30</small></div>
+        <div class="lp-mock-rest"><span data-i18n="mock-rest">Repos</span><strong>1:12</strong><span class="lp-mock-complete" data-i18n="mock-complete">Terminer la série</span></div>
+        <div class="lp-mock-progress">
+          <span data-i18n="mock-progress">Volume hebdomadaire</span>
+          <svg viewBox="0 0 220 44" role="img" aria-hidden="true"><polyline points="4,36 40,30 76,33 112,22 148,25 184,14 216,9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        </div>
       </div>
     </section>
 
-    <section class="lp-features" id="features" aria-labelledby="features-title">
-      <h2 id="features-title" class="lp-section-title">Everything a lifting log needs. Nothing you don't.</h2>
+    <section class="lp-privacy" id="confidentialite" aria-labelledby="privacy-title">
+      <h2 id="privacy-title" class="lp-section-title" data-i18n="privacy-title">Vos données restent sur votre téléphone. Vraiment.</h2>
+      <p class="lp-section-lead" data-i18n="privacy-lead">Pas de compte à créer, pas de serveur qui stocke vos séances. C'est le principe de Setwise — et ça implique une responsabilité qu'on vous explique avant de commencer, pas après.</p>
       <div class="lp-grid">
         <article class="lp-feature">
-          <h3>Log sets in seconds</h3>
-          <p>Warm-up and working sets, load, reps and RPE, a rest timer, and your numbers from last time right beside you.</p>
+          <h3 data-i18n="privacy-1-t">Aucun compte, aucun mot de passe</h3>
+          <p data-i18n="privacy-1">Vous ouvrez le lien, vous créez un profil sur l'appareil, vous vous entraînez. Rien à retenir, rien à pirater.</p>
         </article>
         <article class="lp-feature">
-          <h3>See your progress</h3>
-          <p>Weekly volume, estimated one-rep-max trends, personal records, and optional body measurements.</p>
+          <h3 data-i18n="privacy-2-t">Tout vit sur cet appareil</h3>
+          <p data-i18n="privacy-2">Programmes, historique et photos de progression sont stockés localement. L'app fonctionne entièrement hors ligne, même au sous-sol de la salle.</p>
         </article>
         <article class="lp-feature">
-          <h3>Know every movement</h3>
-          <p>Form cues and movement previews for the core lifts, plus a searchable exercise library when you're online.</p>
+          <h3 data-i18n="privacy-3-t">Effacer les données du navigateur efface l'historique</h3>
+          <p data-i18n="privacy-3">C'est l'autre face du « sans serveur » : si vous videz les données du navigateur ou perdez le téléphone sans sauvegarde, l'historique part avec.</p>
         </article>
         <article class="lp-feature">
-          <h3>A plan that fits you</h3>
-          <p>Starting routines built from your experience, goal, equipment and training days. Edit them however you like.</p>
+          <h3 data-i18n="privacy-4-t">Une sauvegarde en un toucher</h3>
+          <p data-i18n="privacy-4">Exportez un fichier de sauvegarde quand vous voulez, gardez-le où vous voulez, restaurez-le sur un nouveau téléphone. On vous le propose dès la première séance.</p>
         </article>
+      </div>
+      <p class="lp-more"><a href="./privacy.html" data-i18n="privacy-link">Lire la page confidentialité</a></p>
+    </section>
+
+    <section class="lp-install" id="installer" aria-labelledby="install-title">
+      <h2 id="install-title" class="lp-section-title" data-i18n="install-title">Installez-la sur votre écran d'accueil</h2>
+      <p class="lp-section-lead" data-i18n="install-lead">Pas d'App Store, pas de Play Store : Setwise s'installe depuis le navigateur, en moins d'une minute. Elle s'ouvre ensuite comme une vraie app, plein écran et hors ligne.</p>
+      <div class="lp-tabs" role="tablist" aria-label="Android / iPhone">
+        <button type="button" role="tab" data-install-tab="android" aria-selected="true" data-i18n="tab-android">Android</button>
+        <button type="button" role="tab" data-install-tab="iphone" aria-selected="false" data-i18n="tab-iphone">iPhone / iPad</button>
+      </div>
+      <ol class="lp-steps" data-install-panel="android">
+        <li><strong data-i18n="and-1-t">Ouvrez le lien dans Chrome</strong><span data-i18n="and-1">Le lien qu'on vous a envoyé, dans Chrome ou Samsung Internet.</span></li>
+        <li><strong data-i18n="and-2-t">Touchez « Installer l'application »</strong><span data-i18n="and-2">Le navigateur le propose, ou via le menu ⋮ → « Installer l'application ».</span></li>
+        <li><strong data-i18n="and-3-t">Lancez Setwise depuis l'accueil</strong><span data-i18n="and-3">L'icône apparaît avec vos autres apps. Créez votre profil et c'est parti.</span></li>
+      </ol>
+      <ol class="lp-steps" data-install-panel="iphone" hidden>
+        <li><strong data-i18n="ios-1-t">Ouvrez le lien dans Safari</strong><span data-i18n="ios-1">Sur iPhone, l'installation passe par Safari — pas Chrome.</span></li>
+        <li><strong data-i18n="ios-2-t">Touchez Partager, puis « Sur l'écran d'accueil »</strong><span data-i18n="ios-2">Le bouton Partager en bas de Safari, puis faites défiler jusqu'à « Sur l'écran d'accueil ».</span></li>
+        <li><strong data-i18n="ios-3-t">Touchez « Ajouter »</strong><span data-i18n="ios-3">Setwise rejoint votre écran d'accueil et s'ouvre plein écran, hors ligne.</span></li>
+      </ol>
+      <p><button type="button" class="button button-primary" data-install-button hidden data-i18n="install-button">Installer Setwise</button></p>
+      <p class="lp-note" data-i18n="install-note">L'installation est facultative : tout fonctionne aussi dans le navigateur. Elle protège surtout vos données d'un nettoyage trop zélé du navigateur. Sur ordinateur, utilisez Setwise dans le navigateur, ou installez-la depuis le menu du navigateur si c'est proposé.</p>
+    </section>
+
+    <section class="lp-how" id="comment" aria-labelledby="how-title">
+      <h2 id="how-title" class="lp-section-title" data-i18n="how-title">Comment ça marche</h2>
+      <ol class="lp-steps lp-steps-3">
+        <li><strong data-i18n="how-1-t">Créez votre profil en 2 minutes</strong><span data-i18n="how-1">Objectif, expérience, matériel, jours d'entraînement. Quelques questions, toutes facultatives, aucun compte.</span></li>
+        <li><strong data-i18n="how-2-t">Recevez un programme adapté</strong><span data-i18n="how-2">Des séances construites selon vos jours et votre matériel — modifiables à tout moment, exercice par exercice. Vous voyez le programme avant que quoi que ce soit soit enregistré.</span></li>
+        <li><strong data-i18n="how-3-t">Notez, reposez-vous, progressez</strong><span data-i18n="how-3">Chaque série en un toucher, minuteur de repos intégré, et vos chiffres de la dernière fois toujours sous les yeux.</span></li>
+      </ol>
+    </section>
+
+    <section class="lp-features" id="fonctionnalites" aria-labelledby="feat-title">
+      <h2 id="feat-title" class="lp-section-title" data-i18n="feat-title">Pensé pour les gens qui soulèvent</h2>
+      <div class="lp-grid lp-grid-3">
+        <article class="lp-feature"><h3 data-i18n="feat-1-t">Vos chiffres de la dernière fois, à côté de l'objectif</h3><p data-i18n="feat-1">Plus besoin de fouiller un carnet : ce que vous avez fait la semaine dernière s'affiche pendant que vous notez.</p></article>
+        <article class="lp-feature"><h3 data-i18n="feat-2-t">Calculateur de disques</h3><p data-i18n="feat-2">« 82,5 kg sur la barre » → Setwise vous dit exactement quels disques mettre de chaque côté.</p></article>
+        <article class="lp-feature"><h3 data-i18n="feat-3-t">Supersets et échanges d'exercices</h3><p data-i18n="feat-3">La machine est prise ? Échangez l'exercice en deux touchers, ou enchaînez-en deux en superset.</p></article>
+        <article class="lp-feature"><h3 data-i18n="feat-4-t">Guides d'exercices intégrés</h3><p data-i18n="feat-4">Technique, muscles travaillés et démonstrations, sans quitter votre séance. (En anglais pour le moment.)</p></article>
+        <article class="lp-feature"><h3 data-i18n="feat-5-t">Bilan hebdomadaire</h3><p data-i18n="feat-5">Volume, régularité, records : un résumé clair de votre semaine.</p></article>
+        <article class="lp-feature"><h3 data-i18n="feat-6-t">Progression et photos</h3><p data-i18n="feat-6">Courbes par exercice, poids de corps, photos de progression — tout reste sur votre téléphone.</p></article>
+      </div>
+      <div class="lp-free">
+        <strong data-i18n="free-title">Tout est gratuit.</strong>
+        <span data-i18n="free-text">Pas d'essai de 7 jours, pas de fonction « premium », pas de carte demandée. Il n'y a tout simplement pas de paywall.</span>
       </div>
     </section>
 
-    <section class="lp-cost" aria-labelledby="cost-title">
-      <h2 id="cost-title" class="lp-section-title">What it costs</h2>
-      <ul class="lp-cost-list">
-        <li><strong>Free</strong><span>No subscription and no features behind a paywall.</span></li>
-        <li><strong>No account</strong><span>Your profile is stored in this browser, on this device.</span></li>
-        <li><strong>No tracking</strong><span>No analytics, no ads, no third-party scripts.</span></li>
-        <li><strong>Works offline</strong><span>After your first visit it opens and logs without a connection.</span></li>
+    <section class="lp-faq" id="faq" aria-labelledby="faq-title">
+      <h2 id="faq-title" class="lp-section-title" data-i18n="faq-title">Questions fréquentes</h2>
+      <details><summary data-i18n="faq-1-q">Faut-il créer un compte ?</summary><p data-i18n="faq-1-a">Non. Il n'y a ni compte, ni mot de passe, ni adresse e-mail demandée. Votre profil est créé sur votre téléphone et n'en sort pas.</p></details>
+      <details><summary data-i18n="faq-2-q">Combien ça coûte ?</summary><p data-i18n="faq-2-a">Rien. Setwise est gratuit, sans abonnement ni achats intégrés.</p></details>
+      <details><summary data-i18n="faq-3-q">Et si je perds mes données ?</summary><p data-i18n="faq-3-a">Comme tout est stocké sur l'appareil, effacer les données du navigateur ou perdre le téléphone sans sauvegarde efface l'historique. C'est pour ça que l'app vous propose d'exporter une sauvegarde dès la première séance, puis régulièrement.</p></details>
+      <details><summary data-i18n="faq-4-q">Je change de téléphone, je fais comment ?</summary><p data-i18n="faq-4-a">Exportez votre sauvegarde sur l'ancien téléphone, ouvrez Setwise sur le nouveau et choisissez « Restaurer une sauvegarde » avant même de créer un profil. Tout votre historique suit.</p></details>
+      <details><summary data-i18n="faq-5-q">L'interface est en français ?</summary><p data-i18n="faq-5-a">Oui, l'app et cette page sont en français (et en anglais). En revanche, les noms d'exercices et les guides techniques sont encore en anglais — c'est une limite connue, en cours de traduction.</p></details>
+      <details><summary data-i18n="faq-6-q">C'est un avis médical ou un coach ?</summary><p data-i18n="faq-6-a">Non. Setwise est un carnet d'entraînement : il note et organise, il ne prescrit rien. En cas de douleur ou de doute, parlez-en à un professionnel de santé ou à un coach qualifié.</p></details>
+    </section>
+
+    <section class="lp-tester" id="testeurs" aria-labelledby="tester-title">
+      <h2 id="tester-title" class="lp-section-title" data-i18n="tester-title">Vous testez Setwise ? Merci.</h2>
+      <p class="lp-section-lead" data-i18n="tester-lead">Setwise est en phase de test avec un petit groupe de pratiquants. Une semaine suffit : installez, faites deux ou trois séances, exportez une sauvegarde, et dites-nous ce qui a coincé.</p>
+      <ul class="lp-tester-days">
+        <li><strong>Jour 0 —</strong> <span data-i18n="tester-1">installez l'app, créez votre profil, notez une première séance.</span></li>
+        <li><strong>Milieu de semaine —</strong> <span data-i18n="tester-2">deuxième séance, essayez un échange d'exercice ou un superset.</span></li>
+        <li><strong>Fin de semaine —</strong> <span data-i18n="tester-3">regardez votre bilan, exportez une sauvegarde, remplissez le formulaire d'avis (2 minutes).</span></li>
+      </ul>
+      <div class="lp-cta">
+        <a class="button button-primary" href="./app.html?setup=1" data-start-now data-i18n="tester-start">Commencer le test</a>
+        <a class="button button-secondary" href="./contact.html" data-feedback data-i18n="feedback-button">Donner mon avis</a>
+      </div>
+      <p class="lp-note" data-feedback-note data-i18n="feedback-placeholder">Formulaire d'avis bientôt disponible (emplacement réservé) — aucune donnée d'entraînement n'y est jamais jointe.</p>
+      <h3 class="lp-limits-title" data-i18n="limits-title">Limites connues, en toute honnêteté</h3>
+      <ul class="lp-limits">
+        <li data-i18n="limit-1">Noms d'exercices et guides techniques en anglais pour le moment.</li>
+        <li data-i18n="limit-2">Pas de synchronisation entre téléphones : un appareil = un historique (la sauvegarde fait le pont).</li>
+        <li data-i18n="limit-3">Certaines vidéos de démonstration féminines sont encore absentes.</li>
+        <li data-i18n="limit-4">Si vous effacez les données du navigateur sans sauvegarde, l'historique est perdu.</li>
       </ul>
     </section>
 
-    <section class="lp-faq" aria-labelledby="faq-title">
-      <h2 id="faq-title" class="lp-section-title">Questions</h2>
-      <details><summary>Do I need an account?</summary><p>No. Your profile, routines and history are saved in your browser on this device. There is no sign-up, email or password.</p></details>
-      <details><summary>What if I clear my browser data or change phone?</summary><p>Because your data lives only on your device, clearing this site's data deletes it. Use <em>Settings &amp; backup → Export</em> in the app to save a copy, and import it on your new device.</p></details>
-      <details><summary>Does Setwise send my data anywhere?</summary><p>Your training data is never uploaded. When you're online, the app downloads exercise illustrations from the RepDB catalog hosted on GitHub; those requests contain none of your training data, but like any web request they reach GitHub's servers.</p></details>
-      <details><summary>Can I install it on my phone?</summary><p>Yes. In Chrome or Samsung Internet, open the app and choose <em>Install app</em> or <em>Add to Home screen</em>. On iPhone or iPad, use Safari's Share menu and choose <em>Add to Home Screen</em>.</p></details>
-      <details><summary>Is the plan medical advice?</summary><p>No. Setwise suggests starting templates. If you have an injury or a health condition, check with a qualified professional before you start, and stop any movement that causes pain.</p></details>
-    </section>
-
     <section class="lp-final">
-      <h2>Your next session starts here.</h2>
-      <a class="button button-primary" href="./app.html?setup=1" data-start-now>Start now — create your profile</a>
+      <h2 data-i18n="final-title">Votre prochaine séance commence ici.</h2>
+      <a class="button button-primary" href="./app.html?setup=1" data-start-now data-i18n="cta-start">Commencer — créer mon profil</a>
     </section>
   </main>
 
   <footer class="lp-footer">
-    <p>Setwise is a training log, not medical advice. Train within your limits.</p>
-    <p><a href="https://repdb.co" rel="nofollow">Exercise data by RepDB (repdb.co)</a> · Exercise clips by Vital Animations · Fonts: DM Sans, DM Mono and Manrope (SIL Open Font License)</p>
-    <p>Setwise is an independent project and is not affiliated with Lyfta or any other fitness service.</p>
+    <p class="lp-footer-brand"><strong>Setwise</strong> · <span data-i18n="foot-version">Version testeur</span> <span data-version>1.2</span></p>
+    <nav class="lp-footer-links" aria-label="Setwise">
+      <a href="./privacy.html" data-i18n="foot-privacy">Confidentialité</a>
+      <a href="./terms.html" data-i18n="foot-terms">Conditions d'utilisation</a>
+      <a href="./contact.html" data-i18n="foot-contact">Contact / avis</a>
+      <a href="./CHANGELOG.md" data-i18n="foot-changelog">Nouveautés</a>
+    </nav>
+    <p data-i18n="foot-credits">Guides d'exercices : RepDB. Démonstrations : Vital Animations. Polices : DM Sans, DM Mono et Manrope (SIL Open Font License). Vos données d'entraînement ne quittent jamais votre appareil.</p>
+    <p data-i18n="foot-medical">Setwise est un carnet d'entraînement, pas un avis médical. Entraînez-vous dans vos limites. Setwise est un projet indépendant, sans lien avec Lyfta ni aucun autre service de fitness.</p>
   </footer>
+  <script src="./landing.js" defer></script>
 </body>
 </html>

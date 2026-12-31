@@ -725,12 +725,12 @@ const contrastFailures = (page) => page.evaluate(() => {
   await page.goto(BASE + '/', { waitUntil: 'networkidle' });
   const landing = await page.evaluate(() => ({
     isLanding: document.body.classList.contains('landing'),
-    ctas: [...document.querySelectorAll('a.button-primary')].map((a) => a.getAttribute('href')),
-    scripts: [...document.scripts].filter((s) => s.src).length,
+    ctas: [...document.querySelectorAll('a[data-start-now]')].map((a) => a.getAttribute('href')),
+    scripts: [...document.scripts].filter((s) => s.src).map((s) => s.src),
   }));
   ok('a new visitor at / sees the landing page', landing.isLanding && page.url() === BASE + '/', page.url());
   ok('the landing page makes zero off-origin requests', offOrigin.length === 0, offOrigin.slice(0, 3).join(' ') || 'none');
-  ok('the landing page loads no external script files at all', landing.scripts === 0, `${landing.scripts} script src`);
+  ok('the landing page loads only its own same-origin script', landing.scripts.length === 1 && landing.scripts[0] === BASE + '/landing.js', landing.scripts.join(' '));
   ok('every primary call to action opens profile setup in the app', landing.ctas.length >= 2 && landing.ctas.every((h) => h === './app.html?setup=1'), landing.ctas.join(' '));
   for (const theme of ['dark', 'light']) {
     await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
@@ -787,8 +787,8 @@ const contrastFailures = (page) => page.evaluate(() => {
   const page = await ctx.newPage();
   await page.goto(BASE + '/', { waitUntil: 'networkidle' });
   const ctas = await page.evaluate(() => [...document.querySelectorAll('[data-start-now]')].map((a) => a.textContent.trim() + ' -> ' + a.getAttribute('href')));
-  ok('the landing page has "Start now" buttons that open profile setup',
-     ctas.length === 2 && ctas.every((c) => /^Start now/.test(c) && /app\.html\?setup=1$/.test(c)), ctas.join(' | '));
+  ok('the landing page has French start buttons that open profile setup',
+     ctas.length >= 2 && ctas.every((c) => /^Commencer/.test(c) && /app\.html\?setup=1$/.test(c)), ctas.join(' | '));
   await page.click('.lp-hero [data-start-now]');
   await page.waitForLoadState('networkidle');
   const first = await page.evaluate(() => ({ ob: !!document.querySelector('.onboarding'), url: location.pathname + location.search }));
@@ -801,8 +801,9 @@ const contrastFailures = (page) => page.evaluate(() => {
   await page.click('.lp-hero [data-start-now]');
   await page.waitForLoadState('networkidle');
   ok('a returning visitor pressing Start now also gets the setup', await page.locator('.onboarding').count() > 0);
-  for (let i = 0; i < 6; i++) await page.click('.ob-foot .button-primary');
+  for (let i = 0; i < 7; i++) await page.click('.ob-foot .button-primary');
   await page.waitForTimeout(300);
+  await page.click('[data-action="install-later"]');
   const names = await page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')).routines.map((r) => r.name));
   ok('their existing routines are kept when the plan is created', names[0] === 'Mine' && names.length > 1, names.join(' | '));
   await page.reload({ waitUntil: 'networkidle' });
@@ -824,22 +825,27 @@ const contrastFailures = (page) => page.evaluate(() => {
 
   // Every step must be readable in both themes.
   const stepFails = [];
-  for (let step = 0; step < 6; step++) {
+  for (let step = 0; step < 7; step++) {
     for (const theme of ['dark', 'light']) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
       await page.waitForTimeout(350);   // let the .18s colour transitions finish
       (await contrastFailures(page)).forEach((f) => stepFails.push(`step ${step + 1} ${theme}: ${f}`));
     }
-    if (step === 0) { await page.fill('#ob-name', 'Alex'); await page.click('[data-ob-set="unit"][data-value="lb"]'); }
-    if (step === 1) {   // About you, in imperial (lb chosen on step 1)
+    if (step === 0) { await page.click('[data-ob-set="unit"][data-value="lb"]'); }
+    if (step === 1) await page.click('[data-ob-set="goal"][data-value="strength"]');
+    if (step === 2) await page.click('[data-ob-set="experience"][data-value="advanced"]');
+    if (step === 3) await page.click('[data-ob-set="equipment"][data-value="gym"]');
+    if (step === 4) await page.click('[data-ob-set="days"][data-value="4"]');
+    if (step === 5) {   // About you, in imperial (lb chosen on step 1)
+      await page.fill('#ob-name', 'Alex');
       await page.click('[data-ob-set="sex"][data-value="male"]');
       await page.fill('#ob-age', '34'); await page.fill('#ob-ft', '5'); await page.fill('#ob-in', '11'); await page.fill('#ob-weight', '180');
     }
-    if (step === 2) await page.click('[data-ob-set="experience"][data-value="advanced"]');
-    if (step === 3) await page.click('[data-ob-set="goal"][data-value="strength"]');
-    if (step === 4) await page.click('[data-ob-set="equipment"][data-value="gym"]');
-    if (step === 5) await page.click('[data-ob-set="days"][data-value="4"]');
-    await page.click(step < 5 ? '[data-ob="next"]' : '[data-ob="finish"]');
+    if (step === 6) {
+      const preview = await page.evaluate(() => document.querySelector('.ob-preview')?.textContent || '');
+      ok('the plan preview shows the generated days before confirming', /Strength/.test(preview) && /Barbell/.test(preview), preview.slice(0, 120));
+    }
+    await page.click(step < 6 ? '[data-ob="next"]' : '[data-ob="finish"]');
     await page.waitForTimeout(120);
   }
   ok('every onboarding step passes WCAG AA in both themes', stepFails.length === 0, stepFails.slice(0, 3).join(' | ') || 'all text passes');
@@ -867,6 +873,11 @@ const contrastFailures = (page) => page.evaluate(() => {
   const setCounts = [...new Set(done.routines.flatMap((r) => r.sets))].sort();
   ok('Advanced strength plans use 5 sets on main lifts and 3 on accessories', JSON.stringify(setCounts) === '[3,5]', JSON.stringify(setCounts));
   ok('the overlay closes and the app becomes usable again', !done.overlay && done.inert === false);
+  ok('finishing setup offers installation once, with a Later that is remembered',
+     await page.locator('[data-action="install-later"]').count() === 1);
+  await page.click('[data-action="install-later"]');
+  ok('Later is stored so the install offer does not nag',
+     await page.evaluate(() => JSON.parse(localStorage.getItem('setwise-personal-v1')).preferences.installPromptSeen === true));
   // 5 ft 11 in = 71 in = 180.3 cm; 180 lb = 81.65 kg.
   ok('About you is stored in metric: sex, age, height (cm)', p.sex === 'male' && p.age === 34 && p.heightCm === 180.3,
      JSON.stringify({ sex: p.sex, age: p.age, heightCm: p.heightCm }));
@@ -1210,15 +1221,17 @@ const contrastFailures = (page) => page.evaluate(() => {
     }
     await page.click('.setup-card [data-action="setup-plan"]');
     ok('"Build my plan" opens setup', await page.locator('.onboarding').count() > 0);
-    await page.click('.ob-foot .button-primary');                       // profile
-    await page.click('.ob-foot .button-primary');                       // about you (blank)
+    await page.click('.ob-foot .button-primary');                       // welcome
+    await page.click('.ob-foot .button-primary');                       // goal (default)
     await page.click('[data-ob-set="experience"][data-value="advanced"]');
     await page.click('.ob-foot .button-primary');
-    await page.click('.ob-foot .button-primary');                       // goal (default)
     await page.click('.ob-foot .button-primary');                       // equipment (default)
     await page.click('[data-ob-set="days"][data-value="2"]');
-    await page.click('.ob-foot .button-primary');                       // Create my plan
+    await page.click('.ob-foot .button-primary');                       // days
+    await page.click('.ob-foot .button-primary');                       // about you (blank)
+    await page.click('.ob-foot .button-primary');                       // preview: create profile
     await page.waitForTimeout(300);
+    await page.click('[data-action="install-later"]');
     const d = await stored(page);
     const names = d.routines.map((r) => r.name);
     ok('finishing keeps the user\'s own routines and adds the new plan',
@@ -1241,12 +1254,12 @@ const contrastFailures = (page) => page.evaluate(() => {
     await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
     await page.click('[data-action="setup-plan"]');
     const pre = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       pre.push(await page.evaluate(() => document.querySelector('.ob-choice[aria-checked="true"]')?.dataset.value || ''));
-      if (i < 5) await page.click('.ob-foot .button-primary');
+      if (i < 6) await page.click('.ob-foot .button-primary');
     }
     ok('Settings → Redo setup opens setup with the saved answers selected',
-       JSON.stringify(pre) === JSON.stringify(['', '', 'advanced', 'strength', 'home', '4']), JSON.stringify(pre));
+       JSON.stringify(pre) === JSON.stringify(['', 'strength', 'advanced', 'home', '4', '', '']), JSON.stringify(pre));
     await page.click('.ob-skip');
     const d = await stored(page);
     ok('skipping a redo changes nothing', d.routines.length === 1 && d.preferences.goal === 'strength', `${d.routines.length} routines`);
@@ -1268,7 +1281,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   {
     // Everything blank: nothing about the body is saved.
     const { ctx, page } = await fresh();
-    for (let i = 0; i < 6; i++) await page.click('.ob-foot .button-primary');
+    for (let i = 0; i < 7; i++) await page.click('.ob-foot .button-primary');
     await page.waitForTimeout(300);
     const d = await stored(page);
     ok('leaving About you blank saves no body details',
@@ -1279,19 +1292,19 @@ const contrastFailures = (page) => page.evaluate(() => {
   {
     // Out-of-range values are refused with a message, and the step does not advance.
     const { ctx, page } = await fresh();
-    await page.click('.ob-foot .button-primary');
+    for (let i = 0; i < 5; i++) await page.click('.ob-foot .button-primary');
     const over = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
     ok('the About you step fits a 390px phone (no sideways scroll)', !over);
     await page.fill('#ob-age', '7'); await page.fill('#ob-cm', '30'); await page.fill('#ob-weight', '900');
     await page.click('.ob-foot .button-primary');
     const st = await page.evaluate(() => ({ title: document.querySelector('#ob-title').textContent, err: document.querySelector('.ob-error')?.textContent || '' }));
     ok('impossible age, height and weight are refused with a clear message',
-       st.title === 'About you' && /Age must be/.test(st.err) && /Height must be between 100 and 250 cm/.test(st.err) && /Body weight must be between 25 and 300 kg/.test(st.err), st.err);
+       st.title === 'A little about you (optional)' && /Age must be/.test(st.err) && /Height must be between 100 and 250 cm/.test(st.err) && /Body weight must be between 25 and 300 kg/.test(st.err), st.err);
     // Metric entry, then switching to lb converts what was typed.
     await page.fill('#ob-age', '41'); await page.fill('#ob-cm', '175'); await page.fill('#ob-weight', '80');
-    await page.click('[data-ob="back"]');
+    for (let i = 0; i < 5; i++) await page.click('[data-ob="back"]');
     await page.click('[data-ob-set="unit"][data-value="lb"]');
-    await page.click('.ob-foot .button-primary');
+    for (let i = 0; i < 5; i++) await page.click('.ob-foot .button-primary');
     const conv = await page.evaluate(() => ({ ft: document.querySelector('#ob-ft').value, inch: document.querySelector('#ob-in').value, w: document.querySelector('#ob-weight').value, age: document.querySelector('#ob-age').value }));
     ok('switching units converts what was already typed (175 cm, 80 kg -> 5 ft 9 in, 176.4 lb)',
        conv.ft === '5' && conv.inch === '9' && conv.w === '176.4' && conv.age === '41', JSON.stringify(conv));
@@ -1336,7 +1349,7 @@ const contrastFailures = (page) => page.evaluate(() => {
     await page.reload({ waitUntil: 'networkidle' });
     await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
     await page.click('[data-action="setup-plan"]');
-    await page.click('.ob-foot .button-primary');
+    for (let i = 0; i < 5; i++) await page.click('.ob-foot .button-primary');
     const pre = await page.evaluate(() => ({ sex: document.querySelector('[data-ob-set="sex"][aria-checked="true"]')?.dataset.value, age: document.querySelector('#ob-age').value, cm: document.querySelector('#ob-cm').value, w: document.querySelector('#ob-weight').value }));
     ok('Redo setup pre-fills About you', pre.sex === 'female' && pre.age === '29' && pre.cm === '168' && pre.w === '61.5', JSON.stringify(pre));
     await ctx.close();
@@ -1416,14 +1429,14 @@ const contrastFailures = (page) => page.evaluate(() => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await ctx.newPage();
     await page.goto(BASE + '/app.html', { waitUntil: 'networkidle' });
-    await page.click('.ob-foot .button-primary');
+    for (let i = 0; i < 5; i++) await page.click('.ob-foot .button-primary');
     await page.fill('#ob-cm', '175'); await page.fill('#ob-weight', '900');
-    for (const u of ['lb', 'kg']) { await page.click('[data-ob="back"]'); await page.click(`[data-ob-set="unit"][data-value="${u}"]`); await page.click('.ob-foot .button-primary'); }
+    for (const u of ['lb', 'kg']) { for (let i = 0; i < 5; i++) await page.click('[data-ob="back"]'); await page.click(`[data-ob-set="unit"][data-value="${u}"]`); for (let i = 0; i < 5; i++) await page.click('.ob-foot .button-primary'); }
     const st = await page.evaluate(() => ({ cm: document.querySelector('#ob-cm').value, w: document.querySelector('#ob-weight').value }));
     ok('kg -> lb -> kg keeps 175 cm exactly (no rounding drift)', st.cm === '175', JSON.stringify(st));
     await page.click('.ob-foot .button-primary');
     const err = await page.evaluate(() => ({ title: document.querySelector('#ob-title').textContent, err: document.querySelector('.ob-error')?.textContent || '' }));
-    ok('an invalid weight survives a unit switch and is still reported', err.title === 'About you' && /Body weight must be/.test(err.err), JSON.stringify(err));
+    ok('an invalid weight survives a unit switch and is still reported', err.title === 'A little about you (optional)' && /Body weight must be/.test(err.err), JSON.stringify(err));
     await ctx.close();
   }
 }
@@ -3667,6 +3680,229 @@ const contrastFailures = (page) => page.evaluate(() => {
   const fphoto = await fpage.evaluate(() => document.querySelector('#photo-panel')?.innerText.replace(/\s+/g, ' ') || '');
   ok('the photos panel explains backups in French', /incluses dans votre fichier de sauvegarde/.test(fphoto), fphoto.slice(0, 200));
   await fctx.close();
+}
+
+
+// ---------- Share-ready tester release ----------
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+  const land = await page.evaluate(() => {
+    const text = document.body.innerText;
+    return {
+      lang: document.documentElement.lang,
+      hero: document.querySelector('h1').textContent.trim(),
+      cta: document.querySelector('.lp-hero [data-start-now]').textContent.trim(),
+      privacyBeforeInstall: text.indexOf('Vos données restent sur votre téléphone') < text.indexOf("Installez-la sur votre écran d'accueil"),
+      faq: document.querySelectorAll('.lp-faq details').length,
+      limits: document.querySelectorAll('.lp-limits li').length,
+      footer: [...document.querySelectorAll('.lp-footer-links a')].map((a) => a.getAttribute('href')),
+      canonical: document.querySelector('link[rel="canonical"]')?.href,
+      og: document.querySelector('meta[property="og:title"]')?.content,
+      twitter: document.querySelector('meta[name="twitter:card"]')?.content,
+      ld: JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent),
+      feedbackNote: document.querySelector('[data-feedback-note]')?.textContent || '',
+      overflow: document.documentElement.scrollWidth > innerWidth,
+    };
+  });
+  ok('landing is French first with the approved hero and CTA',
+     land.lang === 'fr' && land.hero === 'Planifiez, notez et progressez. En privé.' && land.cta === 'Commencer — créer mon profil', JSON.stringify(land).slice(0, 160));
+  ok('privacy/data comes before install guidance on the landing page', land.privacyBeforeInstall);
+  ok('landing has 6 FAQ entries and the known-limitations list', land.faq === 6 && land.limits === 4, `${land.faq} faq, ${land.limits} limits`);
+  ok('landing footer links privacy, terms, contact and changelog',
+     JSON.stringify(land.footer) === JSON.stringify(['./privacy.html', './terms.html', './contact.html', './CHANGELOG.md']), land.footer.join(' '));
+  ok('landing carries canonical, Open Graph, Twitter and structured data',
+     /setwise-workout\/$/.test(land.canonical) && /planifiez/i.test(land.og) && land.twitter === 'summary' && land.ld['@type'] === 'SoftwareApplication' && land.ld.offers.price === '0');
+  ok('landing feedback is a clearly marked placeholder, nothing invented',
+     /emplacement réservé/.test(land.feedbackNote) && !/mailto:/.test(await page.content()));
+  ok('landing fits a 390px phone (no sideways scroll)', !land.overflow);
+  // Install tabs
+  await page.click('[data-install-tab="iphone"]');
+  const ios = await page.evaluate(() => ({
+    iphoneVisible: !document.querySelector('[data-install-panel="iphone"]').hidden,
+    androidHidden: document.querySelector('[data-install-panel="android"]').hidden,
+    text: document.querySelector('[data-install-panel="iphone"]').innerText,
+  }));
+  ok('install tabs switch to iPhone Safari steps', ios.iphoneVisible && ios.androidHidden && /Safari/.test(ios.text) && /écran d'accueil/.test(ios.text));
+  // EN toggle remembered and carried into the app
+  await page.click('[data-lang-btn="en"]');
+  const en = await page.evaluate(() => ({ lang: document.documentElement.lang, hero: document.querySelector('h1').textContent.trim(), stored: localStorage.getItem('setwise-lang') }));
+  ok('EN toggle switches the landing to English and is remembered', en.lang === 'en' && /Plan, log and progress/.test(en.hero) && en.stored === 'en', JSON.stringify(en));
+  await page.reload({ waitUntil: 'networkidle' });
+  ok('the language choice survives a reload', await page.evaluate(() => document.documentElement.lang) === 'en');
+  await page.click('.lp-hero [data-start-now]');
+  await page.waitForLoadState('networkidle');
+  const obTitle = await page.evaluate(() => document.querySelector('#ob-title')?.textContent);
+  ok('the landing language is carried into app setup', obTitle === 'Welcome to Setwise', obTitle);
+  await ctx.close();
+
+  // Legal pages, FR first, contact placeholder, no invented address
+  const lctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const lpage = await lctx.newPage();
+  for (const [path, fr] of [['/privacy.html', 'Confidentialité'], ['/terms.html', "Conditions d'utilisation"], ['/contact.html', 'Contact / avis']]) {
+    await lpage.goto(BASE + path, { waitUntil: 'networkidle' });
+    const h = await lpage.evaluate(() => ({ h1: document.querySelector('h1').textContent.trim(), lang: document.documentElement.lang }));
+    ok(`legal page ${path} is French first`, h.h1 === fr && h.lang === 'fr', JSON.stringify(h));
+  }
+  const contact = await lpage.evaluate(() => document.body.innerText);
+  ok('contact page marks the placeholder and invents no address',
+     /emplacement réservé/.test(contact) && !/@/.test(contact.replace('Contact / avis', '')), contact.slice(0, 120));
+  await lpage.click('[data-lang-btn="en"]');
+  ok('legal pages toggle to English', await lpage.evaluate(() => document.querySelector('h1').textContent.trim()) === 'Contact / feedback');
+  const sitemap = await (await lpage.request.get(BASE + '/sitemap.xml')).text();
+  const robots = await (await lpage.request.get(BASE + '/robots.txt')).text();
+  const manifest = await (await lpage.request.get(BASE + '/manifest.webmanifest')).json();
+  ok('sitemap, robots and French manifest are published',
+     /privacy\.html/.test(sitemap) && /Sitemap:/.test(robots) && manifest.lang === 'fr' && manifest.start_url === './app.html' && manifest.id === './');
+  await lctx.close();
+}
+
+{
+  // Onboarding in French at 390px: order, skip-step, back keeps answers,
+  // gentle-return + bodyweight preview, language switch keeps the draft.
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
+  const page = await ctx.newPage();
+  await page.goto(BASE + '/app.html', { waitUntil: 'networkidle' });
+  const titles = [];
+  titles.push(await page.evaluate(() => document.querySelector('#ob-title').textContent));
+  await page.click('[data-ob-set="unit"][data-value="lb"]');
+  await page.click('[data-ob="next"]');
+  titles.push(await page.evaluate(() => document.querySelector('#ob-title').textContent));
+  await page.click('[data-ob-set="goal"][data-value="return"]');
+  await page.click('[data-ob="next"]');
+  await page.click('[data-ob="skip-step"]');                    // experience skipped (default kept)
+  await page.click('[data-ob-set="equipment"][data-value="bodyweight"]');
+  await page.click('[data-ob="back"]');                          // back to experience
+  await page.click('[data-ob="next"]');
+  const kept = await page.evaluate(() => document.querySelector('[data-ob-set="equipment"][aria-checked="true"]')?.dataset.value);
+  ok('onboarding back keeps earlier answers', kept === 'bodyweight', kept);
+  await page.click('[data-ob="next"]');                          // days
+  await page.click('[data-ob="skip-step"]');                    // days skipped
+  await page.click('[data-ob="skip-step"]');                    // about-you skipped
+  const preview = await page.evaluate(() => ({
+    title: document.querySelector('#ob-title').textContent,
+    text: document.querySelector('.ob-preview')?.innerText || '',
+    progress: document.querySelector('.ob-progress').getAttribute('aria-label'),
+    overflow: document.documentElement.scrollWidth > innerWidth,
+  }));
+  ok('French onboarding runs welcome → goal → … → plan preview in 7 steps',
+     titles[0] === 'Bienvenue sur Setwise' && /Quel est votre objectif principal/.test(titles[1]) && preview.title === 'Voici votre programme' && /7/.test(preview.progress),
+     JSON.stringify({ titles, preview: preview.title, progress: preview.progress }));
+  ok('gentle-return bodyweight preview shows bodyweight movements only',
+     /Push-Up|Glute Bridge|Plank/.test(preview.text) && !/Barbell|Machine|Cable/.test(preview.text), preview.text.slice(0, 160));
+  ok('French onboarding preview fits a 390px phone', !preview.overflow);
+  await page.click('[data-ob="finish"]');
+  await page.waitForTimeout(300);
+  const done = await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('setwise-personal-v1'));
+    return { goal: d.preferences.goal, equipment: d.preferences.equipment, unit: d.preferences.unit, lang: d.preferences.lang, routines: d.routines.length };
+  });
+  ok('finishing stores goal, equipment, units and language',
+     done.goal === 'return' && done.equipment === 'bodyweight' && done.unit === 'lb' && done.lang === 'fr' && done.routines === 3, JSON.stringify(done));
+  ok('install offer appears after French setup', await page.locator('[data-action="install-later"]').count() === 1);
+  await page.click('[data-action="install-later"]');
+  await ctx.close();
+
+  // Language switch mid-setup reloads and restores answers.
+  const sctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const spage = await sctx.newPage();
+  await spage.goto(BASE + '/app.html', { waitUntil: 'networkidle' });
+  await spage.click('[data-ob-set="unit"][data-value="lb"]');
+  await spage.click('[data-ob-set="lang"][data-value="fr"]');
+  await spage.waitForLoadState('networkidle'); await spage.waitForTimeout(300);
+  const switched = await spage.evaluate(() => ({
+    title: document.querySelector('#ob-title')?.textContent,
+    unit: document.querySelector('[data-ob-set="unit"][aria-checked="true"]')?.dataset.value,
+    lang: document.querySelector('[data-ob-set="lang"][aria-checked="true"]')?.dataset.value,
+  }));
+  ok('switching setup language reloads in French and keeps answers',
+     switched.title === 'Bienvenue sur Setwise' && switched.unit === 'lb' && switched.lang === 'fr', JSON.stringify(switched));
+  await sctx.close();
+}
+
+{
+  // Restore before setup: preview with photo count, validation, cancel path.
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+  const backup = JSON.stringify({ version: 2, exportedAt: '2026-12-20T10:00:00Z',
+    preferences: { userName: 'Alex', lang: 'fr', onboardedAt: '2026-12-01T10:00:00Z' },
+    routines: [{ id: 'r1', name: 'Jour A', focus: 'Full body', exercises: [{ exerciseId: 'push-up', sets: 3, reps: 10, rest: 60 }] }],
+    workouts: [{ id: 'w1', name: 'Séance', date: '2026-12-19', startedAt: '2026-12-19T10:00:00Z', duration: 40,
+      exercises: [{ exerciseId: 'push-up', sets: [{ weight: 0, reps: 12, seconds: 0, rpe: null, type: 'working' }] }] }],
+    measurements: [], customExercises: [], nutrition: [], activeWorkout: null,
+    photos: [{ id: 'p1', date: '2026-12-19', w: 1, h: 1, data: png }, { id: 'p2', date: '2026-12-20', w: 1, h: 1, data: png }] });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
+  const page = await ctx.newPage();
+  await page.goto(BASE + '/app.html?restore=1', { waitUntil: 'networkidle' });
+  ok('restore-before-setup opens over setup with an explanation',
+     await page.locator('[data-action="import-data"]').count() === 1 && await page.locator('.onboarding').count() === 1);
+  // Invalid file: refused, setup untouched.
+  let chooser = page.waitForEvent('filechooser');
+  await page.click('[data-action="import-data"]');
+  await (await chooser).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a backup') });
+  await page.waitForTimeout(400);
+  const invalid = await page.evaluate(() => ({
+    ob: !!document.querySelector('.onboarding'),
+    toast: [...document.querySelectorAll('.toast')].map((t) => t.textContent).join('|'),
+  }));
+  ok('an invalid restore file is refused and setup stays', invalid.ob && /sauvegarde|backup/i.test(invalid.toast), invalid.toast);
+  // Valid backup via the onboarding restore button.
+  await page.click('[data-ob="restore"]');
+  chooser = page.waitForEvent('filechooser');
+  await page.click('[data-action="import-data"]');
+  await (await chooser).setFiles({ name: 'setwise-backup.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
+  await page.waitForTimeout(500);
+  const prev = await page.evaluate(() => document.querySelector('.modal-body')?.innerText || '');
+  ok('restore preview shows profile, workouts and photo count before replacing',
+     /Alex/.test(prev) && /photos/i.test(prev) && /2/.test(prev), prev.replace(/\s+/g, ' ').slice(0, 200));
+  await page.click('[data-action="confirm-import"]');
+  await page.waitForTimeout(600);
+  const after = await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('setwise-personal-v1'));
+    return { ob: !!document.querySelector('.onboarding'), workouts: d.workouts.length, name: d.preferences.userName };
+  });
+  ok('confirming restore imports history and closes setup', !after.ob && after.workouts === 1 && after.name === 'Alex', JSON.stringify(after));
+  await ctx.close();
+}
+
+{
+  // Coach mark, first-save backup education, install offer after first
+  // workout, feedback placeholder in Settings, French empty states.
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
+  const page = await ctx.newPage();
+  await page.goto(BASE + '/app.html', { waitUntil: 'networkidle' });
+  await page.click('[data-ob="skip"]');
+  await page.waitForTimeout(200);
+  const empty = await page.evaluate(() => document.querySelector('#app-content').innerText);
+  ok('French empty states tell the next action', /première séance|Premier|Commencer|Démarrer/.test(empty), empty.replace(/\s+/g, ' ').slice(0, 160));
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('setwise-personal-v1'));
+    d.activeWorkout = { id: 'a1', name: 'Séance test', date: new Date().toISOString().slice(0, 10), startedAt: new Date().toISOString(), notes: '',
+      exercises: [{ exerciseId: 'push-up', targetSets: 1, targetReps: 10, rest: 60, sets: [{ weight: 0, reps: 10, seconds: 0, rpe: '', done: true, type: 'working' }] }] };
+    localStorage.setItem('setwise-personal-v1', JSON.stringify(d));
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.evaluate(() => document.querySelector('[data-view="train"]').click());
+  await page.waitForTimeout(300);
+  ok('first workout shows the one-time coach mark', await page.locator('[data-action="coach-dismiss"]').count() === 1);
+  await page.click('[data-action="coach-dismiss"]');
+  await page.click('[data-action="finish-workout"]');
+  await page.click('[data-action="confirm-finish"]');
+  await page.waitForTimeout(500);
+  const summary = await page.evaluate(() => document.querySelector('.modal-body')?.innerText || '');
+  ok('first saved session teaches backup export in one tap',
+     /Protégez-la/.test(summary) && await page.locator('[data-action="export-data"]').count() >= 1, summary.replace(/\s+/g, ' ').slice(0, 200));
+  ok('install is offered after the first workout when setup was skipped',
+     await page.locator('[data-action="install-prompt-now"]').count() === 1);
+  await page.click('[data-action="install-prompt-now"]');
+  await page.waitForTimeout(300);
+  await page.click('[data-action="install-later"]');
+  await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
+  await page.waitForTimeout(300);
+  const settings = await page.evaluate(() => document.querySelector('#app-content').innerText);
+  ok('Settings shows version, feedback placeholder and no donation claim',
+     /v1\.2/.test(settings) && /emplacement réservé/.test(settings) && !/donation|don\b/i.test(settings), settings.replace(/\s+/g, ' ').slice(0, 200));
+  await ctx.close();
 }
 
 await browser.close();

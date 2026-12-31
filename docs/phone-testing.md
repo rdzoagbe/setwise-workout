@@ -43,3 +43,25 @@ Tasks (read them out one at a time):
 Afterwards, ask two questions: "What was the most confusing moment?" and "What would make you keep using it?"
 
 Do not record faces or voices without written consent, and keep the notes anonymous (for example, "Person 2, intermediate lifter").
+
+## 6. Share-ready tester flow (in French)
+
+Do this in French, as a tester would receive it:
+
+1. Open the shared link. The landing page is in French; privacy/data comes
+   before the install steps. Toggle EN, reload: English is remembered. Toggle
+   back to FR.
+2. Install from the Android or iPhone tab steps. Launch from the home screen.
+3. **Commencer — créer mon profil**: language/units, goal, experience,
+   equipment, days, optional about-you (skip it), then check the plan preview
+   matches your answers before confirming. Back should keep your answers.
+4. Accept or dismiss the install offer ("Plus tard" must not nag on reopen).
+5. Log a first workout: the one-time coach card explains Complete set and the
+   rest timer. Finish: the summary offers **Exporter ma sauvegarde** — export
+   and find the file.
+6. On a second browser/phone, open the link and choose **restaurer une
+   sauvegarde** before creating a profile. The preview's counts (including
+   progress photos) must match, and cancelling must leave setup untouched.
+7. Settings shows the version, the feedback placeholder, and links to
+   Confidentialité / Conditions / Contact. No donation or contact address is
+   claimed.
