@@ -1,7 +1,7 @@
 {
-  "name": "Setwise — your training log",
+  "name": "Setwise — votre carnet d’entraînement",
   "short_name": "Setwise",
-  "description": "A private strength training log and workout planner.",
+  "description": "Carnet d’entraînement gratuit et privé : programmes, séries et progrès, sans compte, sur votre appareil.",
   "id": "./",
   "start_url": "./app.html",
   "scope": "./",
@@ -37,5 +37,10 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
+  ],
+  "lang": "fr",
+  "categories": [
+    "fitness",
+    "health"
   ]
 }

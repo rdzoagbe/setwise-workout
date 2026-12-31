@@ -38,9 +38,15 @@
 
   const KEY = /[?&]demo=1(&|$)/.test(location.search) ? 'setwise-demo-v1' : 'setwise-personal-v1';
   let saved = '';
-  try { const d = JSON.parse(localStorage.getItem(KEY) || '{}'); saved = d && d.preferences && d.preferences.lang || ''; } catch (e) { /* unreadable data: use the browser language */ }
+  try { const d = JSON.parse(localStorage.getItem(KEY) || '{}'); saved = d && d.preferences && d.preferences.lang || ''; } catch (e) { /* unreadable data: fall through to the landing choice */ }
+  // The landing page remembers its FR/EN toggle in "setwise-lang" so the app
+  // opens in the language the visitor just read. A saved app preference wins.
+  let landing = '';
+  try { landing = localStorage.getItem('setwise-lang') || ''; } catch (e) {}
   const browserFr = /^fr\b/i.test(navigator.language || '');
-  const lang = saved === 'fr' || saved === 'en' ? saved : (browserFr ? 'fr' : 'en');
+  const lang = saved === 'fr' || saved === 'en' ? saved
+    : landing === 'fr' || landing === 'en' ? landing
+    : (browserFr ? 'fr' : 'en');
   const FR = window.SetwiseFR || { exact: {}, patterns: [] };
   const active = lang === 'fr' && !!window.SetwiseFR;
 

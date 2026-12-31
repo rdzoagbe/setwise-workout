@@ -69,3 +69,57 @@ body.landing{margin:0;background:var(--paper);color:var(--ink);font-family:'DM S
   .lp-grid,.lp-cost-list{grid-template-columns:1fr}
   .lp-cta .button{flex:1 1 100%;justify-content:center}
 }
+
+/* Share-ready tester release: language toggle, returning banner, privacy
+   before install, install tabs, how it works, tester section, legal pages. */
+.lp-skip{position:absolute;left:-9999px;top:0;padding:10px 14px;background:var(--surface);z-index:10}
+.lp-skip:focus{left:12px;top:12px}
+.lp-header-actions{display:flex;align-items:center;gap:10px}
+.lp-lang{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.lp-lang button{padding:7px 12px;border:0;background:transparent;color:var(--muted);font:700 12px Manrope,sans-serif;cursor:pointer}
+.lp-lang button.selected{background:var(--accent);color:#1b291c}
+.lp-returning{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:8px 0 0;padding:16px 18px;border:1px solid var(--accent);border-radius:16px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.lp-returning strong{display:block;font:700 15px Manrope,sans-serif}
+.lp-returning span{color:var(--muted);font-size:13px}
+.lp-restore{margin:14px 0 0;font-size:14px}
+.lp-restore a{font-weight:600}
+.lp-trust{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 0;padding:0;list-style:none}
+.lp-trust li{padding:6px 11px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:12px;font-weight:600}
+.lp-mock-row{grid-template-columns:54px 1fr 1fr 30px}
+.lp-mock-row.is-current{border-radius:10px;background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.lp-mock-last{margin:12px 0 0;color:var(--muted);font-size:12px}
+.lp-mock-complete{margin-left:auto;padding:7px 12px;border-radius:9px;background:var(--accent);color:#1b291c;font:700 12px Manrope,sans-serif;opacity:1}
+.lp-mock-progress{display:flex;align-items:center;gap:14px;margin-top:14px;color:var(--muted);font-size:12px}
+.lp-mock-progress svg{flex:1;height:34px;color:var(--accent)}
+.lp-section-lead{max-width:720px;margin:-8px 0 24px;color:var(--muted);font-size:15px;line-height:1.6}
+.lp-privacy,.lp-install,.lp-how,.lp-tester{padding:48px 0;border-top:1px solid var(--line)}
+.lp-more{margin:18px 0 0;font-weight:600}
+.lp-tabs{display:inline-flex;gap:6px;margin:0 0 18px;padding:5px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.lp-tabs button{padding:9px 18px;border:0;border-radius:999px;background:transparent;color:var(--muted);font:700 14px Manrope,sans-serif;cursor:pointer}
+.lp-tabs button.selected{background:var(--accent);color:#1b291c}
+.lp-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0;padding:0;list-style:none;counter-reset:lpstep}
+.lp-steps li{position:relative;padding:20px 20px 20px 56px;border:1px solid var(--line);border-radius:18px;background:var(--surface)}
+.lp-steps li::before{counter-increment:lpstep;content:counter(lpstep);position:absolute;left:18px;top:18px;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#1b291c;font:800 13px Manrope,sans-serif}
+.lp-steps strong{display:block;margin-bottom:6px;font:700 15px Manrope,sans-serif}
+.lp-steps span{color:var(--muted);font-size:14px;line-height:1.55}
+.lp-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.lp-free{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;margin-top:18px;padding:18px 20px;border:1px solid var(--accent);border-radius:16px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.lp-free strong{font:800 18px Manrope,sans-serif}
+.lp-free span{color:var(--muted);font-size:14px}
+.lp-tester-days{margin:0 0 22px;padding:0;list-style:none}
+.lp-tester-days li{padding:10px 0;border-bottom:1px solid var(--line);color:var(--muted);font-size:15px}
+.lp-tester-days strong{color:var(--ink)}
+.lp-limits-title{margin:30px 0 12px;font:700 17px Manrope,sans-serif}
+.lp-limits{margin:0;padding-left:20px;color:var(--muted);font-size:14px;line-height:1.7}
+.lp-footer-brand{color:var(--ink)}
+.lp-footer-links{display:flex;flex-wrap:wrap;gap:16px;margin:10px 0 14px;font-size:13px;font-weight:600}
+.lp-legal{max-width:760px;padding-bottom:56px}
+.lp-legal h1{margin:18px 0 14px;font:800 clamp(30px,4vw,42px)/1.1 Manrope,sans-serif;letter-spacing:-1.2px}
+.lp-legal h2{margin:30px 0 8px;font:700 18px Manrope,sans-serif}
+.lp-legal p{color:var(--muted);font-size:15px;line-height:1.65}
+.lp-placeholder{padding:14px 16px;border:1px dashed var(--quiet);border-radius:12px}
+@media(max-width:900px){
+  .lp-steps,.lp-grid-3{grid-template-columns:1fr}
+  .lp-returning{flex-direction:column;align-items:stretch}
+}
+.lp-returning[hidden],.lp-steps[hidden],[data-install-button][hidden],[data-feedback-note][hidden]{display:none!important}

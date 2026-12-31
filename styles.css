@@ -351,3 +351,29 @@ h4.ex-history-title{margin:16px 0 8px;font-size:13px}
 .nut-week-sum dd{margin:4px 0 0;font-size:13px;line-height:1.4}
 @media (max-width:900px){.nut-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:640px){.nut-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.nut-form{grid-template-columns:repeat(2,minmax(0,1fr))}.nut-form .field:first-of-type{grid-column:1/-1}.nut-form .button{grid-column:1/-1}}
+
+/* Share-ready: plan preview, coach mark, first-save backup education.
+   Modals sit above onboarding so restore-before-setup can open over it. */
+#modal-root{position:relative;z-index:70}
+.toast-root{z-index:80}
+.ob-preview{display:grid;gap:12px}
+.ob-preview-day{padding:14px 16px;border:1px solid var(--line);border-radius:14px}
+.ob-preview-day h3{margin:0 0 2px;color:var(--ink);font:700 15px Manrope,sans-serif}
+.ob-preview-day p{margin:0 0 10px;color:var(--muted);font-size:12px}
+.ob-preview-day ul{margin:0;padding:0;list-style:none}
+.ob-preview-day li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);color:var(--ink);font-size:13px}
+.ob-preview-day li small{color:var(--muted);font-family:'DM Mono',monospace}
+.ob-note{margin:14px 0 0;color:var(--muted);font-size:12px;line-height:1.5}
+.ob-restore{margin:6px 0 0}
+.coach-card{border-color:var(--accent)}
+.first-save{margin:16px 0;padding:16px;border:1px solid var(--accent);border-radius:14px;background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.first-save .summary-note{color:var(--ink)}
+.first-save-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.legal-links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.legal-links a{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;color:var(--ink);font-size:12px;font-weight:600;text-decoration:none}
+.support-panel .tag{white-space:normal;line-height:1.4;text-align:left}
+.settings-row>div{min-width:0}
+.settings-row select.filter-select{flex:0 0 auto;min-width:104px;max-width:46%}
+.settings-row{flex-wrap:wrap}
+.settings-row>div{flex:1 1 180px}
+.settings-row .unit-toggle{margin-left:auto}
