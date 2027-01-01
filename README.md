@@ -42,7 +42,11 @@ The app needs no API key, database, or account, and ships with zero runtime depe
 
 ## Tester release
 
-Version 1.2 is the share-ready tester release (see `CHANGELOG.md`). The tester kit in `docs/tester-kit/` holds the FR/EN WhatsApp invites, the 7-day test script, known limitations and a manual cohort template — there is no analytics in the app. Feedback is a clearly marked placeholder until a form is chosen: paste its URL into `FEEDBACK_URL` in `app.js` and `landing.js` and only the app version is prefilled, never training data. No contact address, domain, donation link or licence is claimed anywhere until Oheneba decides them.
+Version 1.2 is the share-ready tester release (see `CHANGELOG.md`). The tester kit in `docs/tester-kit/` holds the FR/EN WhatsApp invites, the 7-day test script, known limitations and a manual cohort template — there is no analytics in the app. Tester feedback goes through the existing WhatsApp thread with the person who invited each tester — no form, no phone number in the app or this public repository, and no training data attached; testers quote the app version shown in Settings. No public contact address, custom domain or donation link is claimed; a public contact route will come later.
+
+## Licence
+
+Setwise is proprietary software, all rights reserved — see [`LICENSE`](LICENSE). Third-party exercise guide content, demonstrations and fonts remain under their own licences (see `THIRD_PARTY_NOTICES.md` and the credits on the home page).
 
 ## Tests
 

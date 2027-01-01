@@ -3702,7 +3702,7 @@ const contrastFailures = (page) => page.evaluate(() => {
       og: document.querySelector('meta[property="og:title"]')?.content,
       twitter: document.querySelector('meta[name="twitter:card"]')?.content,
       ld: JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent),
-      feedbackNote: document.querySelector('[data-feedback-note]')?.textContent || '',
+      feedbackNote: document.querySelector('[data-i18n="feedback-note"]')?.textContent || '',
       overflow: document.documentElement.scrollWidth > innerWidth,
     };
   });
@@ -3714,8 +3714,8 @@ const contrastFailures = (page) => page.evaluate(() => {
      JSON.stringify(land.footer) === JSON.stringify(['./privacy.html', './terms.html', './contact.html', './CHANGELOG.md']), land.footer.join(' '));
   ok('landing carries canonical, Open Graph, Twitter and structured data',
      /setwise-workout\/$/.test(land.canonical) && /planifiez/i.test(land.og) && land.twitter === 'summary' && land.ld['@type'] === 'SoftwareApplication' && land.ld.offers.price === '0');
-  ok('landing feedback is a clearly marked placeholder, nothing invented',
-     /emplacement réservé/.test(land.feedbackNote) && !/mailto:/.test(await page.content()));
+  ok('landing feedback is the WhatsApp-thread route, no number or form invented',
+     /conversation WhatsApp/.test(land.feedbackNote) && !/mailto:|wa\.me|api\.whatsapp/.test(await page.content()));
   ok('landing fits a 390px phone (no sideways scroll)', !land.overflow);
   // Install tabs
   await page.click('[data-install-tab="iphone"]');
@@ -3737,7 +3737,7 @@ const contrastFailures = (page) => page.evaluate(() => {
   ok('the landing language is carried into app setup', obTitle === 'Welcome to Setwise', obTitle);
   await ctx.close();
 
-  // Legal pages, FR first, contact placeholder, no invented address
+  // Legal pages, FR first, WhatsApp-thread contact, no invented address
   const lctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const lpage = await lctx.newPage();
   for (const [path, fr] of [['/privacy.html', 'Confidentialité'], ['/terms.html', "Conditions d'utilisation"], ['/contact.html', 'Contact / avis']]) {
@@ -3746,8 +3746,8 @@ const contrastFailures = (page) => page.evaluate(() => {
     ok(`legal page ${path} is French first`, h.h1 === fr && h.lang === 'fr', JSON.stringify(h));
   }
   const contact = await lpage.evaluate(() => document.body.innerText);
-  ok('contact page marks the placeholder and invents no address',
-     /emplacement réservé/.test(contact) && !/@/.test(contact.replace('Contact / avis', '')), contact.slice(0, 120));
+  ok('contact page gives the WhatsApp-thread route and invents no address',
+     /conversation WhatsApp/.test(contact) && /Aucune adresse de contact publique/.test(contact) && !/@/.test(contact.replace('Contact / avis', '')), contact.slice(0, 120));
   await lpage.click('[data-lang-btn="en"]');
   ok('legal pages toggle to English', await lpage.evaluate(() => document.querySelector('h1').textContent.trim()) === 'Contact / feedback');
   const sitemap = await (await lpage.request.get(BASE + '/sitemap.xml')).text();
@@ -3867,7 +3867,7 @@ const contrastFailures = (page) => page.evaluate(() => {
 
 {
   // Coach mark, first-save backup education, install offer after first
-  // workout, feedback placeholder in Settings, French empty states.
+  // workout, WhatsApp feedback route in Settings, French empty states.
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
   const page = await ctx.newPage();
   await page.goto(BASE + '/app.html', { waitUntil: 'networkidle' });
@@ -3900,8 +3900,8 @@ const contrastFailures = (page) => page.evaluate(() => {
   await page.evaluate(() => document.querySelector('[data-view="settings"]').click());
   await page.waitForTimeout(300);
   const settings = await page.evaluate(() => document.querySelector('#app-content').innerText);
-  ok('Settings shows version, feedback placeholder and no donation claim',
-     /v1\.2/.test(settings) && /emplacement réservé/.test(settings) && !/donation|don\b/i.test(settings), settings.replace(/\s+/g, ' ').slice(0, 200));
+  ok('Settings shows version, WhatsApp feedback route and no donation claim',
+     /v1\.2/.test(settings) && /conversation WhatsApp/.test(settings) && !/donation|don\b/i.test(settings), settings.replace(/\s+/g, ' ').slice(0, 200));
   await ctx.close();
 }
 

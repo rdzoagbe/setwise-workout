@@ -10,11 +10,9 @@
 (function () {
   'use strict';
   var VERSION = '1.2';
-  /* Feedback form: paste the real form URL here when Oheneba chooses one.
-     Until then every feedback button is a clearly marked placeholder and
-     nothing is sent anywhere. When set, the app version is prefilled as
-     ?version=… — never any training data. */
-  var FEEDBACK_URL = '';
+  /* Feedback route for the tester cohort: reply in the existing WhatsApp
+     thread with the person who invited you. No form, no phone number
+     published here, nothing sent from the page. */
 
   var EN = {
     'skip': 'Skip to content',
@@ -105,10 +103,10 @@
     'tester-lead': 'Setwise is being tested with a small group of lifters. One week is enough: install, do two or three sessions, export a backup, and tell us what got in the way.',
     'tester-1': 'install the app, create your profile, log a first session.',
     'tester-2': 'second session; try an exercise swap or a superset.',
-    'tester-3': 'look at your review, export a backup, fill in the feedback form (2 minutes).',
+    'tester-3': 'look at your review, export a backup, reply with your feedback on WhatsApp (2 minutes).',
     'tester-start': 'Start the test',
     'feedback-button': 'Give my feedback',
-    'feedback-placeholder': 'Feedback form coming soon (placeholder) — no training data is ever attached.',
+    'feedback-note': 'Feedback: reply in your WhatsApp thread with the person who invited you, quoting the app version below. No form, and no training data is ever attached.',
     'limits-title': 'Known limitations, honestly',
     'limit-1': 'Exercise names and technique guides in English for now.',
     'limit-2': 'No sync between phones: one device = one history (the backup is the bridge).',
@@ -136,7 +134,7 @@
     'priv-4-t': 'Backups are yours',
     'priv-4': 'A backup is a file you export and keep wherever you choose (your files, a cloud drive, an email to yourself). Setwise never sees it. Anyone with the file can read it, so keep it somewhere you trust. Restoring a backup replaces the data on that device, after showing you a preview.',
     'priv-5-t': 'Feedback',
-    'priv-5': 'The feedback form lives outside the app. Nothing from your training log is attached to it — only the app version is prefilled, so bug reports are actionable. Whatever you type in the form is what you choose to share.',
+    'priv-5': 'Tester feedback happens in the WhatsApp thread with the person who invited you — outside the app, and only what you choose to write there. Nothing from your training log is attached automatically; quote the app version so bug reports are actionable.',
     'priv-6-t': 'Deleting your data',
     'priv-6': 'Settings → Clear all local data removes Setwise data from this browser. Clearing this site’s data in your browser settings does the same. There is nothing on a server to delete, because nothing was sent there. Backups you exported remain wherever you saved them, under your control.',
     'priv-7-t': 'Children and health data',
@@ -156,8 +154,8 @@
     'contact-title': 'Contact / feedback',
     'contact-lead': 'Setwise is currently tested with a small group of lifters. Feedback from testers shapes what gets built next.',
     'contact-1-t': 'Giving feedback',
-    'contact-1': 'The feedback form is being set up. When it is ready, this page and the app’s Settings will link to it, with the app version prefilled and no training data attached. Until then, if someone invited you to test Setwise, send your feedback to them directly — that is the fastest route.',
-    'contact-placeholder': 'Contact route coming soon (placeholder) — no address is published yet.',
+    'contact-1': 'Reply in your WhatsApp thread with the person who invited you to test Setwise, and quote the app version shown below. That is the feedback route for this tester cohort: no form, no published phone number, and no training data attached — only what you choose to write.',
+    'contact-placeholder': 'No public contact address is published yet; a public contact route will come later. For now, testers go through the person who invited them.',
     'contact-2-t': 'What helps most',
     'contact-2': 'Your phone and browser, what confused or annoyed you, what you would keep as-is, and a screenshot of any bug. The app version is shown in Settings and at the bottom of the home page.',
     'contact-3-t': 'Support expectations',
@@ -193,24 +191,6 @@
     var title = document.querySelector('title[data-title-en]');
     if (title) title.textContent = lang === 'en' ? title.getAttribute('data-title-en') : title.getAttribute('data-title-fr');
     document.querySelectorAll('[data-version]').forEach(function (el) { el.textContent = VERSION; });
-    renderFeedback(lang);
-  }
-
-  function renderFeedback(lang) {
-    document.querySelectorAll('[data-feedback]').forEach(function (el) {
-      if (FEEDBACK_URL) {
-        el.setAttribute('href', FEEDBACK_URL + (FEEDBACK_URL.indexOf('?') >= 0 ? '&' : '?') + 'version=' + encodeURIComponent(VERSION));
-        el.removeAttribute('aria-disabled');
-        el.classList.remove('is-placeholder');
-      } else {
-        el.setAttribute('href', './contact.html');
-        el.classList.add('is-placeholder');
-        el.title = lang === 'en' ? EN['feedback-placeholder'] : 'Formulaire d’avis bientôt disponible (emplacement réservé) — aucune donnée d’entraînement n’y est jointe.';
-      }
-    });
-    document.querySelectorAll('[data-feedback-note]').forEach(function (el) {
-      el.hidden = !!FEEDBACK_URL;
-    });
   }
 
   document.querySelectorAll('[data-lang-btn]').forEach(function (b) {
