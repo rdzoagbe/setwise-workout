@@ -52,10 +52,11 @@ For the tester (send as-is) and for Oheneba (what to watch for). About
 5. L'utiliseriez-vous pour votre prochaine séance ? Pourquoi ?
    / Would you use it for your next session? Why?
 
-Le formulaire d'avis vit en dehors de l'app : aucune donnée d'entraînement n'y
-est jointe, seule la version de l'app est pré-remplie.
-The feedback form lives outside the app: no training data is attached, only
-the app version is prefilled.
+Répondez dans votre conversation WhatsApp avec la personne qui vous a invité,
+en citant la version de l'app (Réglages). Aucune donnée d'entraînement n'est
+jointe automatiquement.
+Reply in your WhatsApp thread with the person who invited you, quoting the
+app version (Settings). No training data is attached automatically.
 
 ## Pour Oheneba / For Oheneba
 

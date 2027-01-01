@@ -17,9 +17,9 @@ Avant l'envoi / Before sending:
 
 1. Porte vrai téléphone : `../phone-testing.md`, en français, Android + iPhone.
    / Real-phone gate: `../phone-testing.md`, in French, Android + iPhone.
-2. Formulaire d'avis réel branché (voir `FEEDBACK_URL` dans `app.js` et
-   `landing.js`), ou avis par retour direct à l'invitant.
-   / Real feedback form wired up (see `FEEDBACK_URL` in `app.js` and
-   `landing.js`), or feedback straight back to the inviter.
+2. Avis par la conversation WhatsApp existante avec chaque testeur :
+   aucun formulaire, aucun numéro dans l'app ni dans le dépôt public.
+   / Feedback via the existing WhatsApp thread with each tester:
+   no form, no phone number in the app or the public repository.
 3. Cohorte gelée sur la version testeur sauf correction critique.
    / Cohort frozen on the tester version except critical fixes.

@@ -29,7 +29,8 @@ landing page.
   consultés fonctionnent hors ligne.
   / **Illustrated guides** download from the RepDB catalog when online (no
   training data in those requests); viewed guides keep working offline.
-- **Formulaire d'avis** : en cours de mise en place (emplacement réservé dans
-  l'app et sur la page). En attendant, envoyez votre avis à la personne qui
-  vous a invité. / **Feedback form**: being set up (placeholder in the app and
-  on the page). Until then, send feedback to whoever invited you.
+- **Avis** : pas de formulaire ni d'adresse publique pour cette cohorte —
+  répondez dans votre conversation WhatsApp avec la personne qui vous a
+  invité, en citant la version de l'app. / **Feedback**: no form or public
+  address for this cohort — reply in your WhatsApp thread with whoever
+  invited you, quoting the app version.

@@ -62,6 +62,6 @@ Do this in French, as a tester would receive it:
 6. On a second browser/phone, open the link and choose **restaurer une
    sauvegarde** before creating a profile. The preview's counts (including
    progress photos) must match, and cancelling must leave setup untouched.
-7. Settings shows the version, the feedback placeholder, and links to
+7. Settings shows the version, the WhatsApp feedback route, and links to
    Confidentialité / Conditions / Contact. No donation or contact address is
    claimed.
